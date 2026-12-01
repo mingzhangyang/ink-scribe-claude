@@ -116,7 +116,11 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     check("E4-export", "编辑后的混合模块可导出", pngSize(editedFile).sig === "PNG");
     await page.getByRole("tab", { name: "内容" }).click();
     await page.getByRole("button", { name: "升级为原生海报", exact: true }).click();
-    await page.locator(".confirm-sheet").getByRole("button", { name: "升级为原生海报", exact: true }).click();
+    const upgradeDialog = page.locator(".confirm-sheet");
+    await upgradeDialog.getByRole("button", { name: "升级为原生海报", exact: true }).click();
+    // A closing native dialog still makes background controls inert. Wait for
+    // its actual dismissal before selectOption/fill (which do not hit-test).
+    await upgradeDialog.waitFor({ state: "hidden" });
     const panel = page.locator(".native-editorial-controls.content-editor");
     await panel.waitFor({ state: "visible" });
     check("E6-B-no-json", "原生内容不再暴露 JSON 或模块树", await page.getByRole("button", { name: "编辑模块 JSON", exact: true }).count() === 0 && await page.locator(".native-tree").count() === 0);
@@ -125,6 +129,7 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     const id = await picker.inputValue();
     const extra = canvas.locator('[data-editorial-id="' + id + '"]');
     const newBody = panel.getByLabel("正文", { exact: true });
+    await newBody.click();
     await newBody.fill("原生扩展模块");
     await extra.getByText("原生扩展模块", { exact: true }).waitFor({ state: "visible" }).catch(async error => {
       console.error("E6-B input diagnostic", { value: await newBody.inputValue(), canvasText: await extra.innerText(), messages: await panel.getByRole("alert").allTextContents(), pageErrors: page.errors });

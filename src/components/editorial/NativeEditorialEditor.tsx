@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { editorialFromNote, isEditorialDocument, type EditorialDocument, type EditorialBlock, EDITORIAL_LIMITS } from "../../../shared/editorial.ts";
 import { nativeEditorialNote, editorialBlockText, locateEditorialBlock, editEditorialSiblings, moveEditorialBlock, newEditorialBlock, copyEditorialBlock, editorialInsertTypes } from "../../../shared/native-editorial.ts";
 import type { NoteStructure } from "../../../shared/note.ts";
@@ -62,7 +62,7 @@ function titleRuns(block: Extract<EditorialBlock, { type: "hero" }>, text: strin
 function BlockFields({ block, change, zh }: { block: EditorialBlock; change: (block: EditorialBlock, field: string) => void; zh: boolean }) {
   const tr = (cn: string, en: string) => zh ? cn : en;
   const field = (label: string, value: string, update: (value: string) => EditorialBlock, long = false) => {
-    const props = { "aria-label": label, value, onInput: (e: FormEvent<HTMLInputElement | HTMLTextAreaElement>) => change(update(e.currentTarget.value), label) };
+    const props = { "aria-label": label, value, onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => change(update(e.currentTarget.value), label) };
     return <label className="field"><span>{label}</span>{long ? <textarea rows={3} {...props} /> : <input {...props} />}</label>;
   };
   switch (block.type) {
