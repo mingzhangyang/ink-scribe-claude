@@ -4,15 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDE_CONTENT, getGuideExamples, type GuideLocale } from "../shared/guide.ts";
-import { validatePublishRequest } from "../shared/publishing.ts";
+import { validateEditorialPublishRequest, validatePublishRequest } from "../shared/publishing.ts";
+import { llmsTxt, openApiSpec } from "../worker/openapi.ts";
+import { guidePage } from "../worker/pages.ts";
 
 const ORIGIN = "https://ink.example";
 
 /** Run the copyable shell example with a fake curl: no requests are sent. */
-function runExample(locale: GuideLocale, preflightExit = 0) {
+function runExample(locale: GuideLocale, preflightExit = 0, version: 1 | 2 = 1) {
   const directory = mkdtempSync(join(tmpdir(), "ink-guide-"));
   try {
-    const example = getGuideExamples(ORIGIN, locale);
+    const example = getGuideExamples(ORIGIN, locale, version);
     const result = spawnSync("/bin/sh", ["-c", `
 guide_call_count=0
 curl() {
@@ -90,5 +92,49 @@ describe("copyable guide examples", () => {
     expect(result.status).toBe(22);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain(`${ORIGIN}/api/v1/notes/validate`);
+  });
+});
+
+
+describe("U4 agent documentation", () => {
+  it.each(["zh", "en"] as const)("validates and publishes identical native %s JSON with v2 endpoints", locale => {
+    const { example, result, calls } = runExample(locale, 0, 2);
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stderr).toBe(0);
+    expect(calls).toHaveLength(2);
+    const payload = JSON.parse(example.json);
+    expect(validateEditorialPublishRequest(payload)).toEqual({ ok: true, value: payload });
+    expect(payload.schemaVersion).toBe(2);
+    expect(payload).not.toHaveProperty("note");
+    expect(payload).not.toHaveProperty("text");
+    expect(payload.appearance.layout).toBe("free-journal");
+    for (const [index, args] of calls.entries()) {
+      expect(args).toContain(ORIGIN + "/api/v2/notes" + (index === 0 ? "/validate" : ""));
+      expect(args[args.indexOf("--data-binary") + 1]).toBe(example.json);
+      expect(args.some(arg => /^Authorization:/i.test(arg))).toBe(false);
+    }
+    expect(calls[1]).toContain("Idempotency-Key: guide-contract-test");
+    const stopped = runExample(locale, 22, 2);
+    expect(stopped.calls).toHaveLength(1);
+    expect(stopped.result.status).toBe(22);
+  });
+
+  it.each(["zh", "en"] as const)("serves both contracts in the %s SSR guide", locale => {
+    const page = guidePage(ORIGIN, locale);
+    for (const term of ["data-guide-code=\"native-json\"", "data-guide-code=\"native-curl\"", "/api/v2/notes/validate", "canvasTheme", "typography", "customPaperInk", "presentation"]) expect(page.body).toContain(term);
+  });
+
+  it("keeps machine-readable examples aligned with live validators", () => {
+    const spec = openApiSpec();
+    const v1 = spec.paths["/api/v1/notes"].post.requestBody.content["application/json"].example;
+    const v2 = spec.paths["/api/v2/notes"].post.requestBody.content["application/json"].example;
+    expect(validatePublishRequest(v1)).toEqual({ ok: true, value: v1 });
+    expect(validateEditorialPublishRequest(v2)).toEqual({ ok: true, value: v2 });
+    expect(v1).toEqual(JSON.parse(getGuideExamples(ORIGIN, "en", 1).json));
+    expect(v2).toEqual(JSON.parse(getGuideExamples(ORIGIN, "en", 2).json));
+    const instructions = llmsTxt(ORIGIN);
+    expect(instructions).toContain(getGuideExamples(ORIGIN, "zh", 1).json);
+    expect(instructions).toContain(getGuideExamples(ORIGIN, "zh", 2).json);
+    for (const term of ["/api/v1/notes/validate", "/api/v2/notes/validate", "canvasTheme", "typography", "customPaperInk", "card-grid"]) expect(instructions).toContain(term);
   });
 });

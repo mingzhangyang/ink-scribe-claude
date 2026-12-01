@@ -166,7 +166,7 @@ const noteSchema = object({
       heading: plainText(NOTE_LIMITS.heading, 1),
       content: plainText(NOTE_LIMITS.content, 1, true),
       cardColumns: { type: "integer", minimum: 2, maximum: 4, description: "Optional explicit grid width (2–4), only for card-grid presentation. Omit for automatic width." },
-      presentation: { ...choices(SECTION_PRESENTATIONS), description: "Optional semantic presentation. columns/intro: two paragraphs separated by a blank line; card-grid/comparison: 2–8/2 label: body lines; steps: sequential numbered label: body lines; metrics: 2–4 label: compact numeric value lines; callout/quote: one plain line. Specialized roles require empty highlights. Verify facts before publishing." },
+      presentation: { ...choices(SECTION_PRESENTATIONS), description: "Optional v1 semantic presentation. Supported roles depend on appearance.layout; valid incompatible roles render as original prose. Cornell supports paragraph/steps/metrics/callout/quote; free-journal adds card-grid/comparison; minimal adds those and columns variants; editorial supports all including intro. columns/intro: two paragraphs separated by a blank line; card-grid/comparison: 2–8/2 label: body lines; steps: sequential numbered label: body lines; metrics: 2–4 label: compact numeric value lines; callout/quote: one plain line. Specialized roles require empty highlights. Verify facts before publishing." },
       highlights: { type: "array", maxItems: NOTE_LIMITS.maxHighlights, items: plainText(NOTE_LIMITS.highlight, 1),
         description: "Distinct phrases that each retain at least one non-overlapping match within a rendered content line after list markers are removed (Unicode case-insensitive). Earlier highlights take precedence over later overlapping matches." },
     }, ["content", "highlights"]) },
@@ -178,7 +178,7 @@ const noteSchema = object({
 }, ["title", "cues", "sections", "summary"]);
 
 const appearanceProperties: Record<string, Schema> = {
-  editorialTheme: { ...choices(EDITORIAL_THEMES), default: DEFAULT_EDITORIAL_THEME, description: "Legacy editorial theme; used when canvasTheme is absent." },
+  editorialTheme: { ...choices(EDITORIAL_THEMES), default: DEFAULT_EDITORIAL_THEME, description: "Legacy editorial theme, used for editorial layout when canvasTheme is absent. Prefer canvasTheme for cross-layout styling." },
   canvasTheme: { ...choices(CANVAS_THEMES), description: "Shared visual theme across layouts. original restores the layout default; absence retains legacy appearance." },
   typography: { ...choices(TYPOGRAPHY_MODES), description: "auto follows the layout default; handwriting uses selected script fonts; print uses theme print fonts; mixed uses handwritten headings and print body." },
   customPaperInk: { type: "boolean", description: "Override a preset's paper and ink with the authored paper/ink settings; rebase theme surfaces for legibility." },

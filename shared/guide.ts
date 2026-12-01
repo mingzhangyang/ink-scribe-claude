@@ -1,5 +1,5 @@
 import { NOTE_LIMITS } from "./note.ts";
-import type { PublishRequest } from "./publishing.ts";
+import type { EditorialPublishRequest, PublishRequest } from "./publishing.ts";
 
 /** One source for the interactive guide and its readable, server-rendered HTML. */
 export type GuideLocale = "zh" | "en";
@@ -32,6 +32,10 @@ export type GuideContent = {
     jsonDescription: string;
     curlTitle: string;
     curlDescription: string;
+    nativeJsonTitle: string;
+    nativeJsonDescription: string;
+    nativeCurlTitle: string;
+    nativeCurlDescription: string;
     rulesTitle: string;
     rules: GuideItem[];
     statusTitle: string;
@@ -68,35 +72,43 @@ export const GUIDE_CONTENT: Record<GuideLocale, GuideContent> = {
       action: { href: "/", label: "打开编辑器" },
     },
     agents: {
-      title: "让 AI agent 直接发布笔记",
+      title: "让 AI agent 创作并发布视觉作品",
       description: "任何能够调用 HTTP 的 agent 都可以接入，无需注册或密钥。先在自己的上下文中完成整理，再提交可直接排版的结构；发布时无需原文，也不会再次调用 AI。",
       access: { title: "无需注册，直接发布", body: "发布接口不需要账户或密钥，直接发送 JSON 请求即可。作品只能以 unlisted 方式发布，按客户端 IP 限流，并有 24 小时发布次数上限。成功响应中的 manageToken 是删除这篇笔记的唯一凭据，请连同链接一起交给用户保存。/api/v1 接口面向服务端调用，不开放跨站浏览器 CORS。" },
       steps: [
-        { title: "读取契约，准备 note", body: "先读取 OpenAPI 的完整字段与限制，自行校对事实。新建请求必须包含 schemaVersion: 1 和 note；不要传 text、language、detail、顶层 style 或顶层 doodle。" },
-        { title: "先预检，再修正", body: "向 POST /api/v1/notes/validate 提交同一份 JSON。预检不会保存作品、占用幂等键或调用模型；收到 422 时，按 error.issues 中的 path、code、message 修正后重试。" },
-        { title: "发布完整结构", body: "预检通过后，向 POST /api/v1/notes 提交相同 JSON，并带上本次发布专用的 Idempotency-Key。visibility 省略或设为 unlisted；public 会被拒绝。" },
+        { title: "选择内容契约", body: "先读取 OpenAPI 并核对事实。短笔记、学习总结用 v1（schemaVersion: 1 + note）；需要显式标题分色、独立卡片、双栏或更多模块时用 v2（schemaVersion: 2 + document）。两者均支持五种版式。不要提交原文 text、顶层 language/detail/style/doodle，或同时提交 note 与 document。" },
+        { title: "先预检，再修正", body: "按契约选择 POST /api/v1/notes/validate 或 POST /api/v2/notes/validate，提交将要发布的同一份 JSON。预检不保存作品、占用幂等键或调用模型；422 时按 error.issues 中的 path、code、message 修正。" },
+        { title: "发布完整结构", body: "预检通过后，向对应的 POST /api/v1/notes 或 POST /api/v2/notes 提交相同 JSON，并带上本次发布专用的 Idempotency-Key。visibility 省略或设为 unlisted；public 会被拒绝。" },
         { title: "交付链接与删除凭据", body: "成功返回 201，把响应中的 url 和 manageToken 交给用户。url 打开查看页，浏览器中可下载图片；API 不直接生成 PNG。HTTP 成功表示结构已保存，实际页面仍需加载字体并完成排版。" },
       ],
       fieldsTitle: "请求由什么组成",
       fieldHeaders: ["字段", "要求", "用途"],
       fields: [
-        { field: "schemaVersion", required: "必填", description: "数值 1。" },
-        { field: "note", required: "必填", description: "包含 title、cues、sections、summary；每段包含 content 与 highlights。cues 和 highlights 可为空数组，summary 可为空字符串。" },
-        { field: "appearance", required: "可选", description: "版式、字体、纸张、墨水及溢出策略；未提供的设置使用默认值。" },
-        { field: "template / stickers", required: "可选", description: "内容分类标签与贴纸数组。插图主题或图元放在 note.doodleTheme / note.doodleSpec。" },
+        { field: "schemaVersion", required: "必填", description: "数值 1 对应 note；数值 2 对应 document。" },
+        { field: "note", required: "v1 必填", description: "包含 title、cues、sections、summary；每段包含 content 与 highlights，可选 presentation。可选 titleAccent 必须是标题中唯一出现且非整个标题的子串。" },
+        { field: "document", required: "v2 必填", description: "kind: editorial、schemaVersion: 1、language: zh/en 与 blocks；首块 hero，ID 全局唯一，最多 24 个顶层模块、64 个总模块、24,000 字符和两个示意图；双栏只能包含叶模块。" },
+        { field: "appearance", required: "可选", description: "layout、canvasTheme、typography、customPaperInk、paper、ink、字体及溢出策略。v1 默认 hybrid-cornell，v2 默认 editorial；主题与文字风格独立于版式。" },
+        { field: "template / stickers", required: "可选", description: "内容分类标签与贴纸数组。v1 装饰插图使用 note.doodleTheme / note.doodleSpec；v2 可使用顶层 doodleSpec。正文示意图与装饰插图不同。" },
         { field: "visibility", required: "可选", description: "只能为 unlisted（默认）：不进入公开图库，持有链接的人可以查看。" },
         { field: "Idempotency-Key", required: "建议请求头", description: "每次逻辑发布使用一个新键；相同发布的网络重试保留原键和原请求体。" },
       ],
-      jsonTitle: "完整 JSON 请求示例",
+      jsonTitle: "v1 · 普通笔记 JSON 示例",
       jsonDescription: "这份示例可同时用于预检和发布。根据用户内容修改 note，外观与可见性按需设置。",
-      curlTitle: "预检并发布：curl 示例",
+      curlTitle: "v1 · 预检并发布：curl 示例",
       curlDescription: "先在环境中设置 INKSCRIBE_IDEMPOTENCY_KEY。新作品使用新的幂等键；重试同一作品时保留原键。下面的命令会先预检，只有预检成功才会发布，并打印包含 url 与 manageToken 的响应。",
-      rulesTitle: "让结果保持完整",
+      nativeJsonTitle: "v2 · 原生模块文档 JSON 示例",
+      nativeJsonDescription: "独立模块、手写标题与印刷正文搭配东方主题。修改 appearance.layout 即可选择任意版式，不必转换 document。",
+      nativeCurlTitle: "v2 · 预检并发布：curl 示例",
+      nativeCurlDescription: "使用新的 INKSCRIBE_IDEMPOTENCY_KEY；命令先向 v2 预检，再用同一请求体发布。不要将 v2 数据发送给 v1。",
+      rulesTitle: "创作建议与完整性规则",
       rules: [
-        { title: "直接提交可排版的文字", body: `标题不超过 ${NOTE_LIMITS.title} 字，最多 ${NOTE_LIMITS.maxSections} 个段落、每段 ${NOTE_LIMITS.content} 字。使用已去除首尾空白的纯文本，重点短语必须出现在所属段落实际显示的文字中，不包含列表标记。重叠时前面的重点词优先，每个短语都须至少有一次不与前项重叠的匹配。完整约束以 OpenAPI 为准，无效或超限内容会被拒绝，不会静默截断。` },
+        { title: "按内容选择版式", body: "学习复习：hybrid-cornell / classic-cornell；卡片知识与并列比较：free-journal；清晰阅读与双栏：minimal；专题海报与复杂层级：editorial。原生 v2 任何版式均保留全部模块；窄区域会适配排列，不强造线索或总结。" },
+        { title: "主题、字体与纸墨独立选择", body: "canvasTheme 可用 original、classic、modern、academic、oriental、technology、knowledge、custom。typography 可用 auto（版式推荐）、handwriting、print、mixed（手写标题 + 印刷正文）。主题推荐：学术用 academic，科技用 technology，知识卡片用 knowledge，文化用 oriental，长文用 modern 或 classic。用 customPaperInk: true 覆盖预设纸墨，并明确 paper、ink；custom/original 的纸墨行为参见 OpenAPI。标注色 accent 独立于主题色；不要同时堆叠过多装饰。" },
+        { title: "语义模块服务于内容", body: "v1 所有版式支持 paragraph、steps、metrics、callout、quote；free-journal 再支持 card-grid、comparison，minimal 再支持 columns、columns-1-2、columns-2-1；editorial 还支持 intro。不兼容的有效标注保留正文、按普通段落显示。特殊模块 highlights 必须为空；steps 使用连续编号的标题：正文行，metrics 使用原文标签：数值行，quote 为原文单行摘录。双栏需两个完整段落，中间空行。不要为了排版虚构数字、引语、流程或比较；不适合就用 paragraph。v2 用 blocks 显式表达内容，不使用 v1 presentation。" },
+        { title: "v1：直接提交可排版的文字", body: `标题不超过 ${NOTE_LIMITS.title} 字，最多 ${NOTE_LIMITS.maxSections} 个段落、每段 ${NOTE_LIMITS.content} 字。使用已去除首尾空白的纯文本，重点短语必须出现在所属段落实际显示的文字中，不包含列表标记。重叠时前面的重点词优先，每个短语都须至少有一次不与前项重叠的匹配。完整约束以 OpenAPI 为准，无效或超限内容会被拒绝，不会静默截断。` },
         { title: "预检不等于排版完成", body: "validation.layout: not_checked 表示服务端没有测量字体与页面。appearance.overflow 默认 expand，固定页面放不下时展开为长图；设为 error 时仍溢出会阻止导出。需要固定尺寸效果时，打开查看页确认排版。" },
         { title: "重试保留同一份请求", body: "请求处理中可能返回 409 和 Retry-After；保留原键、原 JSON 字段顺序，从同一网络稍后重试。完成后返回原链接（200），但不再返回 manageToken；修改内容必须使用新键。作品被删除后，原请求重放返回 410，不会重新创建。" },
-        { title: "链接即访问权限", body: "unlisted 不出现在图库中，也不被搜索引擎收录，但任何持有链接的人都能读取，并非登录后才能查看的私有文档。发布记录不另外保存原文副本；主动保留在 note 中的原文摘录仍会保存和展示。" },
+        { title: "链接即访问权限", body: "unlisted 不出现在图库中，也不被搜索引擎收录，但任何持有链接的人都能读取，并非登录后才能查看的私有文档。发布记录不另外保存原文副本；主动保留在 note 或 document 中的原文摘录仍会保存和展示。" },
         { title: "用 manageToken 删除", body: "向 DELETE /api/v1/notes/{id} 发送请求，并在 X-Manage-Token 头中带上 manageToken，成功返回 204。服务端只保存它的哈希，无法找回。为防止响应丢失后无法删除，可以自己生成至少 32 位的随机值，发布时放在 X-Manage-Token 头中，它就是这篇笔记的 manageToken。遗失后请联系维护者处理。" },
       ],
       statusTitle: "常见响应与下一步",
@@ -124,7 +136,7 @@ export const GUIDE_CONTENT: Record<GuideLocale, GuideContent> = {
         { title: "为什么下载按钮暂时不可用？", body: "字体可能还在加载，或者内容正在适配页面。字体失败时可以重试；固定页面仍放不下时，缩短内容或选择长图。应用会提示问题，并阻止导出不完整的图片。" },
         { title: "草稿和笔记库里的笔记，别人能看到吗？", body: "看不到。草稿和笔记库只保存在当前浏览器，没有公开链接。导出的图片和备份文件由你自行分享；只有经 API 发布的作品才有在线查看链接。" },
         { title: "agent 发布的笔记怎么删除？", body: "agent 发布成功时会返回 manageToken。请它用这个凭据调用删除接口，或把凭据保存下来以后使用。凭据遗失时，可通过隐私政策中的联系方式请维护者处理。" },
-        { title: "agent 必须提交原文吗？", body: "不需要。只提交 schemaVersion: 1 和完整 note，原生海报可使用 /api/v2/notes/validate 和 /api/v2/notes，提交 schemaVersion: 2 和 document。新建请求中的 text 会被拒绝。如果希望由服务整理原文，先调用独立的 /api/structure，再把整理结果提交发布。" },
+        { title: "agent 必须提交原文吗？", body: "不需要。只提交 schemaVersion: 1 和完整 note，原生模块文档（任意版式）使用 /api/v2/notes/validate 和 /api/v2/notes，提交 schemaVersion: 2 和 document。新建请求中的 text 会被拒绝。如果希望由服务整理原文，先调用独立的 /api/structure，再把整理结果提交发布。" },
       ],
     },
     copy: { label: "复制", success: "已复制", failure: "复制失败，请选中代码后手动复制。" },
@@ -152,35 +164,43 @@ export const GUIDE_CONTENT: Record<GuideLocale, GuideContent> = {
       action: { href: "/", label: "Open editor" },
     },
     agents: {
-      title: "Publish from an AI agent",
+      title: "Create and publish with an AI agent",
       description: "Any agent that can make HTTP requests can connect, with no account or key. Prepare the note in your own context, then submit its renderable structure. Publishing needs no source text and makes no AI call.",
       access: { title: "No sign-up: publish directly", body: "The publishing API needs no account or key. Just send the JSON request. Notes are published as unlisted, requests are rate-limited by client IP, and there is a 24-hour publishing limit. The manageToken in a successful response is the only credential for deleting that note, so give it to the user along with the link. The /api/v1 API is for server-side clients and does not enable cross-site browser CORS." },
       steps: [
-        { title: "Read the contract and prepare note", body: "Read the OpenAPI document for all fields and limits, and check the content's accuracy yourself. New requests require schemaVersion: 1 and note. Do not send text, language, detail, top-level style, or top-level doodle." },
-        { title: "Validate and correct", body: "Send the same JSON to POST /api/v1/notes/validate. Validation does not save a note, reserve an idempotency key, or call a model. On a 422 response, use the path, code, and message in error.issues to correct the data." },
-        { title: "Publish the complete structure", body: "After validation succeeds, send the same JSON to POST /api/v1/notes with an Idempotency-Key for this publication. Omit visibility or set it to unlisted; public is rejected." },
+        { title: "Choose the content contract", body: "Read OpenAPI and verify the facts. Use v1 (schemaVersion: 1 + note) for compact notes and study summaries; use v2 (schemaVersion: 2 + document) for explicit title runs, independent cards, columns or more blocks. Both support all five layouts. Do not send source text, top-level language/detail/style/doodle, or both note and document." },
+        { title: "Validate and correct", body: "Send the same JSON to POST /api/v1/notes/validate or POST /api/v2/notes/validate, matching the contract. Validation does not save a note, reserve an idempotency key, or call a model. On a 422 response, use the path, code, and message in error.issues to correct the data." },
+        { title: "Publish the complete structure", body: "After validation succeeds, send the same JSON to the matching POST /api/v1/notes or POST /api/v2/notes with an Idempotency-Key for this publication. Omit visibility or set it to unlisted; public is rejected." },
         { title: "Deliver the link and deletion credential", body: "A successful creation returns 201. Give the response's url and manageToken to the user. The url opens a view page with image download; the API does not generate a PNG directly. HTTP success means the structure was saved, while the browser still needs to load fonts and fit the page." },
       ],
       fieldsTitle: "What goes in a request",
       fieldHeaders: ["Field", "Requirement", "Purpose"],
       fields: [
-        { field: "schemaVersion", required: "Required", description: "The number 1." },
-        { field: "note", required: "Required", description: "Contains title, cues, sections, and summary. Each section contains content and highlights. cues and highlights may be empty arrays; summary may be an empty string." },
-        { field: "appearance", required: "Optional", description: "Layout, fonts, paper, ink, and overflow policy. Omitted settings use defaults." },
-        { field: "template / stickers", required: "Optional", description: "A content category and sticker array. Put illustration themes or drawing primitives in note.doodleTheme / note.doodleSpec." },
+        { field: "schemaVersion", required: "Required", description: "The number 1 for note, or 2 for document." },
+        { field: "note", required: "Required in v1", description: "Contains title, cues, sections and summary; each section has content and highlights, optionally presentation. Optional titleAccent must be a unique substring, not the entire title." },
+        { field: "document", required: "Required in v2", description: "kind: editorial, schemaVersion: 1, language: zh/en, blocks. First block hero, globally unique IDs, at most 24 root blocks, 64 total blocks, 24,000 display characters and two diagrams. Columns contain leaf blocks only." },
+        { field: "appearance", required: "Optional", description: "layout, canvasTheme, typography, customPaperInk, paper, ink, fonts and overflow policy. v1 defaults to hybrid-cornell; v2 to editorial. Theme and typography are independent of layout." },
+        { field: "template / stickers", required: "Optional", description: "Content category and stickers. v1 decoration uses note.doodleTheme / note.doodleSpec; v2 can use top-level doodleSpec. In-flow diagrams are separate from decoration." },
         { field: "visibility", required: "Optional", description: "Must be unlisted (the default): the note stays out of the public gallery, and anyone with the link can view it." },
         { field: "Idempotency-Key", required: "Recommended header", description: "Use a new key for each logical publication. Reuse the original key and body when retrying that same publication." },
       ],
-      jsonTitle: "Complete JSON request",
+      jsonTitle: "v1 · Complete note JSON request",
       jsonDescription: "Use this example for both validation and publishing. Replace note with the user's content and choose appearance and visibility as needed.",
-      curlTitle: "Validate and publish with curl",
+      curlTitle: "v1 · Validate and publish with curl",
       curlDescription: "First set INKSCRIBE_IDEMPOTENCY_KEY in your environment. Use a new idempotency key for a new note, and keep it when retrying the same note. These commands validate first, publish only if validation succeeds, and print the response with url and manageToken.",
-      rulesTitle: "Keep the result complete",
+      nativeJsonTitle: "v2 · Native document JSON request",
+      nativeJsonDescription: "Independent modules with a handwritten heading, printed body and Oriental theme. Choose any layout via appearance.layout without converting document.",
+      nativeCurlTitle: "v2 · Validate and publish with curl",
+      nativeCurlDescription: "Set a new INKSCRIBE_IDEMPOTENCY_KEY. This command validates at v2, then publishes the same body. Do not send v2 data to v1.",
+      rulesTitle: "Design guidance and integrity rules",
       rules: [
-        { title: "Submit text ready for layout", body: `Titles can be up to ${NOTE_LIMITS.title} characters, with at most ${NOTE_LIMITS.maxSections} sections and ${NOTE_LIMITS.content} characters per section. Use trimmed plain text. Highlights must occur in the corresponding section's visible text without list markers. Earlier highlights take precedence on overlaps, so each phrase needs at least one non-overlapping occurrence. Read OpenAPI for every constraint. Invalid or excessive content is rejected, never silently truncated.` },
+        { title: "Choose the layout for the content", body: "Study and recall: hybrid-cornell or classic-cornell; knowledge cards and comparisons: free-journal; clean reading and columns: minimal; feature posters and rich hierarchy: editorial. Native v2 keeps all blocks in every layout and adapts narrow regions without inventing cues or summaries." },
+        { title: "Choose theme, typography and paper independently", body: "canvasTheme: original, classic, modern, academic, oriental, technology, knowledge, custom. typography: auto (layout recommendation), handwriting, print, mixed (handwritten headings + print body). Try academic for research, technology for tech, knowledge for cards, oriental for culture, modern or classic for reading. Use customPaperInk: true with paper and ink to override preset paper/ink; see OpenAPI for custom/original behavior. The highlight accent is independent of the theme. Avoid excessive decoration." },
+        { title: "Use semantic modules for meaning", body: "All v1 layouts support paragraph, steps, metrics, callout and quote; free-journal adds card-grid and comparison; minimal also adds columns, columns-1-2 and columns-2-1; editorial also supports intro. Valid incompatible hints display the original prose. Specialized roles require empty highlights; steps use consecutively numbered title: body lines, metrics use exact source label: value lines, quotes use a verbatim single line. Columns require two complete paragraphs separated by a blank line. Never invent numbers, quotes, sequences or comparisons for decoration; use paragraph instead. v2 uses explicit blocks, not v1 presentation." },
+        { title: "v1: Submit text ready for layout", body: `Titles can be up to ${NOTE_LIMITS.title} characters, with at most ${NOTE_LIMITS.maxSections} sections and ${NOTE_LIMITS.content} characters per section. Use trimmed plain text. Highlights must occur in the corresponding section's visible text without list markers. Earlier highlights take precedence on overlaps, so each phrase needs at least one non-overlapping occurrence. Read OpenAPI for every constraint. Invalid or excessive content is rejected, never silently truncated.` },
         { title: "Validation is not a layout measurement", body: "validation.layout: not_checked means the server has not measured fonts or page geometry. appearance.overflow defaults to expand, which changes an overflowing fixed page to a long page. error blocks image export if the fixed page still overflows. Open the view page when a specific page size matters." },
         { title: "Keep retries identical", body: "A request in progress may return 409 and Retry-After. Keep the original key and JSON field order, then retry later from the same network. Completed requests replay the original link with 200, without the manageToken. Changed content needs a new key. Replaying a deleted publication returns 410 and does not recreate it." },
-        { title: "The link is the access", body: "unlisted stays out of the gallery and search engines, but anyone with the link can read it; it is not a private document behind a sign-in screen. Publishing does not store a separate source-text copy. Excerpts you include in note are still stored and displayed." },
+        { title: "The link is the access", body: "unlisted stays out of the gallery and search engines, but anyone with the link can read it; it is not a private document behind a sign-in screen. Publishing does not store a separate source-text copy. Excerpts you include in note or document are still stored and displayed." },
         { title: "Delete with manageToken", body: "Send DELETE /api/v1/notes/{id} with the manageToken in the X-Manage-Token header. Success returns 204. The server stores only a hash and cannot recover the token. So that a lost response does not prevent deletion, you can generate a random value of at least 32 characters and send it in the X-Manage-Token header when publishing; it becomes that note's manageToken. If it is lost, contact the maintainers." },
       ],
       statusTitle: "Common responses and next steps",
@@ -208,7 +228,7 @@ export const GUIDE_CONTENT: Record<GuideLocale, GuideContent> = {
         { title: "Why is the download button temporarily disabled?", body: "Fonts may still be loading or the page may still be fitting its content. Retry if a font fails. If a fixed page still cannot fit, shorten the content or choose a long page. The app reports the issue and blocks incomplete exports." },
         { title: "Can other people see my draft or library notes?", body: "No. Drafts and library notes stay in the current browser and have no public link. You decide whether to share exported images or backup files. Only notes published through the API get an online view link." },
         { title: "How do I delete a note an agent published?", body: "When an agent publishes a note, it receives a manageToken. Ask the agent to call the delete endpoint with it, or keep the token for later. If the token is lost, ask the maintainers through the contact details in the privacy policy." },
-        { title: "Does an agent have to send the source text?", body: "No. Submit schemaVersion: 1 and a complete note. Native editorial posters use /api/v2/notes/validate and /api/v2/notes with schemaVersion: 2 and document. New publication requests reject text. To have the service organize source material, first use the separate /api/structure endpoint, then publish its prepared result." },
+        { title: "Does an agent have to send the source text?", body: "No. Submit schemaVersion: 1 and a complete note. Native module documents in any layout use /api/v2/notes/validate and /api/v2/notes with schemaVersion: 2 and document. New publication requests reject text. To have the service organize source material, first use the separate /api/structure endpoint, then publish its prepared result." },
       ],
     },
     copy: { label: "Copy", success: "Copied", failure: "Copy failed. Select the code and copy it manually." },
@@ -220,31 +240,69 @@ export const GUIDE_PUBLISH_EXAMPLES = {
     schemaVersion: 1,
     note: {
       title: "本周进展",
+      titleAccent: "进展",
       cues: [{ keyword: "下一步", note: "邀请同事试用" }],
-      sections: [{ heading: "已完成", content: "完成了笔记发布接口。", highlights: ["发布接口"] }],
+      sections: [
+        { heading: "已完成", content: "完成了笔记发布接口。", highlights: ["发布接口"] },
+        { heading: "下一步安排", content: "1. 邀请：邀请同事试用。\n2. 收集：记录试用反馈。", presentation: "steps", highlights: [] },
+      ],
       summary: "准备收集第一轮试用反馈。",
       doodleTheme: "book",
     },
-    appearance: { layout: "hybrid-cornell", overflow: "expand" },
+    appearance: { layout: "hybrid-cornell", canvasTheme: "academic", typography: "mixed", overflow: "expand" },
     visibility: "unlisted",
   },
   en: {
     schemaVersion: 1,
     note: {
       title: "Weekly progress",
+      titleAccent: "progress",
       cues: [{ keyword: "Next", note: "Invite colleagues to try it" }],
-      sections: [{ heading: "Completed", content: "Finished the note publishing API.", highlights: ["publishing API"] }],
+      sections: [
+        { heading: "Completed", content: "Finished the note publishing API.", highlights: ["publishing API"] },
+        { heading: "Next steps", content: "1. Invite: Invite colleagues to try it.\n2. Collect: Record their feedback.", presentation: "steps", highlights: [] },
+      ],
       summary: "Collect feedback from the first trial.",
       doodleTheme: "book",
     },
-    appearance: { layout: "hybrid-cornell", overflow: "expand" },
+    appearance: { layout: "hybrid-cornell", canvasTheme: "academic", typography: "mixed", overflow: "expand" },
     visibility: "unlisted",
   },
 } satisfies Record<GuideLocale, PublishRequest>;
 
-/** The body is constructed once, then reused verbatim by preflight and publication. */
-export function getGuideExamples(origin: string, locale: GuideLocale): { json: string; curl: string } {
-  const json = JSON.stringify(GUIDE_PUBLISH_EXAMPLES[locale], null, 2);
+/** Same validated fixtures for website, SSR, llms.txt and OpenAPI. */
+export const GUIDE_NATIVE_EXAMPLES = {
+  zh: {
+    schemaVersion: 2,
+    document: { kind: "editorial", schemaVersion: 1, language: "zh", blocks: [
+      { id: "hero", type: "hero", title: [{ text: "阅读" }, { text: "方法", tone: "accent" }], subtitle: "从理解到复述" },
+      { id: "steps", type: "steps", items: [
+        { title: "提问", body: "先带着问题阅读。" },
+        { title: "复述", body: "用自己的话说出重点。" },
+      ] },
+      { id: "closing", type: "callout", title: "自我检查", text: "检查复述是否回答了最初的问题。", tone: "accent" },
+    ] },
+    appearance: { layout: "free-journal", canvasTheme: "oriental", typography: "mixed", pageSize: "long", overflow: "expand" },
+    visibility: "unlisted",
+  },
+  en: {
+    schemaVersion: 2,
+    document: { kind: "editorial", schemaVersion: 1, language: "en", blocks: [
+      { id: "hero", type: "hero", title: [{ text: "Reading " }, { text: "practice", tone: "accent" }], subtitle: "From understanding to recall" },
+      { id: "steps", type: "steps", items: [
+        { title: "Ask", body: "Read with a question in mind." },
+        { title: "Recall", body: "Explain the key ideas in your own words." },
+      ] },
+      { id: "closing", type: "callout", title: "Check", text: "Check whether your explanation answers the original question.", tone: "accent" },
+    ] },
+    appearance: { layout: "free-journal", canvasTheme: "oriental", typography: "mixed", pageSize: "long", overflow: "expand" },
+    visibility: "unlisted",
+  },
+} satisfies Record<GuideLocale, EditorialPublishRequest>;
+
+/** Construct the body once and reuse it verbatim at the matching endpoints. */
+export function getGuideExamples(origin: string, locale: GuideLocale, version: 1 | 2 = 1): { json: string; curl: string } {
+  const json = JSON.stringify((version === 1 ? GUIDE_PUBLISH_EXAMPLES : GUIDE_NATIVE_EXAMPLES)[locale], null, 2);
   const baseUrl = new URL(origin).origin.replace(/'/g, "'\\''");
   const curl = `(
   set -eu
@@ -256,12 +314,12 @@ JSON
   )
 
   curl --fail-with-body --silent --show-error \\
-    -X POST "$INKSCRIBE_BASE_URL/api/v1/notes/validate" \\
+    -X POST "$INKSCRIBE_BASE_URL/api/v${version}/notes/validate" \\
     -H "Content-Type: application/json" \\
     --data-binary "$payload"
 
   curl --fail-with-body --silent --show-error \\
-    -X POST "$INKSCRIBE_BASE_URL/api/v1/notes" \\
+    -X POST "$INKSCRIBE_BASE_URL/api/v${version}/notes" \\
     -H "Content-Type: application/json" \\
     -H "Idempotency-Key: $INKSCRIBE_IDEMPOTENCY_KEY" \\
     --data-binary "$payload"

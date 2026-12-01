@@ -21,7 +21,7 @@ function GuideSteps({ items }: { items: GuideItem[] }) {
 }
 
 function CodeExample({ kind, title, description, code, copy }: {
-  kind: "json" | "curl";
+  kind: "json" | "curl" | "native-json" | "native-curl";
   title: string;
   description: string;
   code: string;
@@ -67,6 +67,7 @@ export function GuidePage() {
   const locale = usePreferences((state) => state.locale);
   const content = GUIDE_CONTENT[locale];
   const examples = useMemo(() => getGuideExamples(window.location.origin, locale), [locale]);
+  const nativeExamples = useMemo(() => getGuideExamples(window.location.origin, locale, 2), [locale]);
 
   useEffect(() => {
     document.title = content.documentTitle;
@@ -133,6 +134,9 @@ export function GuidePage() {
 
         <CodeExample key={`${locale}-json`} kind="json" title={content.agents.jsonTitle} description={content.agents.jsonDescription} code={examples.json} copy={content.copy} />
         <CodeExample key={`${locale}-curl`} kind="curl" title={content.agents.curlTitle} description={content.agents.curlDescription} code={examples.curl} copy={content.copy} />
+
+        <CodeExample key={`${locale}-native-json`} kind="native-json" title={content.agents.nativeJsonTitle} description={content.agents.nativeJsonDescription} code={nativeExamples.json} copy={content.copy} />
+        <CodeExample key={`${locale}-native-curl`} kind="native-curl" title={content.agents.nativeCurlTitle} description={content.agents.nativeCurlDescription} code={nativeExamples.curl} copy={content.copy} />
 
         <h3 className="guide-subheading">{content.agents.rulesTitle}</h3>
         <dl className="guide-rules">

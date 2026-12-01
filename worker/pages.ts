@@ -138,7 +138,7 @@ const FAQ: Array<[string, string]> = [
   ["需要注册吗？", "不需要。打开网页即可使用编辑器；排版与导出图片都在浏览器中完成。"],
   ["我的原文会被保存吗？", "编辑器默认在本机保存原文和笔记草稿，可删除并关闭自动保存。上传文件在浏览器本地解析；选择 AI 整理会发送提取出的文字，应用日志只记录元数据。通过 API 发布时保存整理后的笔记，不另外保存原文副本；你主动保留在笔记中的原文摘录仍会保存和展示。具体说明见隐私政策。"],
   ["可以导出什么格式？", "PNG 或 JPG，分辨率可选 1x、2x、3x，也可以一键复制图片到剪贴板。"],
-  ["AI agent 如何使用？", "通过 REST API（POST /api/v1/notes）提交整理好的笔记结构与 schemaVersion，无需注册或密钥，校验后返回分享链接，无需提交原文或再次调用 AI；可先用 /api/v1/notes/validate 预检，完整说明见 /llms.txt 与 /api/v1/openapi.json。"],
+  ["AI agent 如何使用？", "使用 POST /api/v1/notes 提交 schemaVersion: 1 与 note，或 POST /api/v2/notes 提交 schemaVersion: 2 与原生 document。两者均支持五种版式与共享主题；无需注册、密钥、原文或再次调用 AI。先使用对应版本的 /validate 预检，发布后返回分享链接。完整创作指南见 /guide#agents、/llms.txt 与 /api/v1/openapi.json。"],
 ];
 
 export function homePage(origin: string): PageMeta {
@@ -199,6 +199,7 @@ export function homePage(origin: string): PageMeta {
 export function guidePage(origin: string, locale: GuideLocale = "zh"): PageMeta {
   const content = GUIDE_CONTENT[locale];
   const examples = getGuideExamples(origin, locale);
+  const nativeExamples = getGuideExamples(origin, locale, 2);
   const url = `${origin}/guide`;
   const lang = locale === "zh" ? "zh-CN" : "en";
   const steps = (items: GuideItem[]) => `<ol class="guide-steps">${items
@@ -208,9 +209,9 @@ export function guidePage(origin: string, locale: GuideLocale = "zh"): PageMeta 
     .map((item) => `<div><dt>${escapeHtml(item.title)}</dt><dd>${escapeHtml(item.body)}</dd></div>`)
     .join("")}</dl>`;
   const tableHead = (headers: string[]) => `<thead><tr>${headers.map((label) => `<th scope="col">${escapeHtml(label)}</th>`).join("")}</tr></thead>`;
-  const codeExample = (kind: "json" | "curl", title: string, description: string) => `<div class="guide-example">
+  const codeExample = (kind: "json" | "curl" | "native-json" | "native-curl", title: string, description: string) => `<div class="guide-example">
     <div class="guide-example-heading"><h3>${escapeHtml(title)}</h3></div><p>${escapeHtml(description)}</p>
-    <pre class="guide-code" data-guide-code="${kind}" tabindex="0" aria-label="${escapeHtml(title)}"><code>${escapeHtml(examples[kind])}</code></pre>
+    <pre class="guide-code" data-guide-code="${kind}" tabindex="0" aria-label="${escapeHtml(title)}"><code>${escapeHtml(kind === "native-json" ? nativeExamples.json : kind === "native-curl" ? nativeExamples.curl : examples[kind])}</code></pre>
   </div>`;
   const { users, agents, faq } = content;
   return {
@@ -257,6 +258,8 @@ export function guidePage(origin: string, locale: GuideLocale = "zh"): PageMeta 
     </table></div>
     ${codeExample("json", agents.jsonTitle, agents.jsonDescription)}
     ${codeExample("curl", agents.curlTitle, agents.curlDescription)}
+    ${codeExample("native-json", agents.nativeJsonTitle, agents.nativeJsonDescription)}
+    ${codeExample("native-curl", agents.nativeCurlTitle, agents.nativeCurlDescription)}
     <h3 class="guide-subheading">${escapeHtml(agents.rulesTitle)}</h3>
     ${definitions(agents.rules, "guide-rules")}
     <h3 class="guide-subheading">${escapeHtml(agents.statusTitle)}</h3>
