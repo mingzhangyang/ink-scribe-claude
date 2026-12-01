@@ -24,7 +24,7 @@
 | 字体分片 `/assets/*.woff2`、PDF CMap `/pdfjs/cmaps/*` | 缓存优先，首次使用时缓存；字体重试参数 `ink-font-retry` 不计入缓存键 | 长期缓存（`ink-scribe-static-v1`），跨版本保留 |
 | `/api/*`、`/llms.txt`、`/robots.txt`、`/sitemap.xml`、非 GET 与跨域请求 | 不经过 Service Worker | — |
 
-安装时只预缓存应用外壳：首页 HTML、公共图标与 manifest、全部 JS 与 CSS。中文手写字体按 unicode-range 切成数百个分片，总量约 16 MB，因此不预缓存，而是在页面实际用到时缓存；PDF 解析器（约 1.3 MB）也在第一次导入 PDF 时缓存。只缓存同源、状态 200、非 HTML 的响应，静态资源未命中时的 SPA 回退页不会被当作脚本或字体缓存。
+安装时预缓存首页 HTML、公共图标与 manifest、编辑器和导出功能所需的 JS 与 CSS，包括按需执行的编辑器面板和页面。中文字体按 unicode-range 切片，字体文件只在实际用到时缓存。PDF 解析器及其 Worker 不在安装时预下载，而是在第一次导入 PDF 时缓存；缓存随应用版本更新。只缓存同源、状态 200、非 HTML 的响应，静态资源未命中时的 SPA 回退页不会被当作脚本或字体缓存。
 
 ## 离线时可以做什么
 

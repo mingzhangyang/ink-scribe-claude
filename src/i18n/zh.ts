@@ -73,6 +73,8 @@ export const zh = {
     installApp: "安装应用",
     installHint: "添加到桌面或主屏幕，离线时也能打开编辑器和笔记库",
     updateReady: "新版本已就绪",
+    moduleLoadFailed: "加载失败，请检查网络，刷新前先保存作品。",
+    moduleReloadConfirm: "刷新可能丢失未保存的编辑内容（包括原文）。请取消并先保存作品，或确认仍要刷新。",
     updateReload: "刷新",
     updateLater: "稍后",
   },

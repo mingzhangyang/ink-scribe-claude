@@ -256,6 +256,8 @@ CI must run normally (public repository); do not auto-merge.
 
 InkScribe is a small, fast, beautiful AI knowledge visualization tool, not a professional layout or general graphics editor. Prefer input → AI composition → light adjustments → export. Do not start E6-C/D until re-evaluated.
 
+E6-F visual, mobile, export and initial-load checks and their device limitations are recorded in [visual-acceptance.md](./visual-acceptance.md).
+
 If future native modules are justified, they must update the shared type, runtime validator,
 JSON Schema/OpenAPI, editor, renderer, persistence, escaped SSR and export tests
 together. Editorial and future Infographic share one ordered content engine;

@@ -83,7 +83,13 @@ function serviceWorker(): Plugin {
         this.error(`${swFile} 必须是不依赖其他分片、包含 ${placeholder} 的独立脚本`);
       }
       const files = Object.values(bundle)
-        .filter((file) => file.fileName !== swFile && (file.type === "chunk" || file.fileName.endsWith(".css")))
+        .filter((file) => {
+          if (file.fileName === swFile) return false;
+          if (file.type !== "chunk") return file.fileName.endsWith(".css");
+          // PDF parsing is optional and its worker is already loaded on demand.
+          // Keep editor, export and route chunks precached for offline use.
+          return file.isEntry || !file.moduleIds.some(id => /[/\\]pdfjs-dist[/\\]build[/\\]pdf(?:\.min)?\.mjs(?:\?|$)/.test(id));
+        })
         .map((file) => `/${file.fileName}`)
         .sort();
       const hash = createHash("sha256").update(sw.code).update(files.join("\n"));

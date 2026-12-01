@@ -1962,6 +1962,8 @@ html:has(.sheet[open]) {
     overflow: auto;
     overscroll-behavior: contain;
     padding: 12px;
+    /* Keep focused fields clear of the panel's sticky heading. */
+    scroll-padding-block: 48px 12px;
   }
 
   .app-main .tabs { display: none; }

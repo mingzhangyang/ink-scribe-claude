@@ -36,9 +36,18 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
   const t = useT();
 
   const viewportRef = useRef<HTMLDivElement>(null);
-  const [viewport, setViewport] = useState({ width: PAGE_WIDTH - 32, height: 1200 - 32, scrollbar: 0, scrollbarBottom: 0 });
+  const [viewport, setViewport] = useState(() => ({
+    // The mobile toolbar constrains both axes. Keep the initial paper hidden
+    // until the actual content area has been measured, avoiding a cropped
+    // desktop-sized first frame while ResizeObserver is starting.
+    width: PAGE_WIDTH - 32,
+    height: 1200 - 32,
+    scrollbar: 0,
+    scrollbarBottom: 0,
+    measured: false,
+  }));
   const [zoom, setZoom] = useState<number | null>(null);
-  const [pageHeight, setPageHeight] = useState(1188);
+  const [pageHeight, setPageHeight] = useState(() => pageHeightFor(settings) ?? 1188);
   const fixedHeight = pageHeightFor(fit?.settings ?? settings);
   // 固定尺寸的页面完整显示在视口内；长图只按宽度适配
   const fitScale = Math.max(
@@ -50,18 +59,22 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
   useLayoutEffect(() => {
     const element = viewportRef.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => {
+    const measure = () => {
       // clientWidth/Height include padding; the fit must use the real artwork area.
       const style = getComputedStyle(element);
+      if (!element.clientWidth || !element.clientHeight) return;
       setViewport({
-      width: Math.max(0, element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
-      height: Math.max(0, element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)),
-      // 浮在画布右上角的缩放控件要避开竖向滚动条
-      scrollbar: element.offsetWidth - element.clientWidth - element.clientLeft * 2,
-      // 浮在画布底部的适配提示要避开放大后出现的横向滚动条
-      scrollbarBottom: element.offsetHeight - element.clientHeight - element.clientTop * 2,
+        width: Math.max(0, element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+        height: Math.max(0, element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)),
+        // 浮在画布右上角的缩放控件要避开竖向滚动条
+        scrollbar: element.offsetWidth - element.clientWidth - element.clientLeft * 2,
+        // 浮在画布底部的适配提示要避开放大后出现的横向滚动条
+        scrollbarBottom: element.offsetHeight - element.clientHeight - element.clientTop * 2,
+        measured: true,
       });
-    });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -167,7 +180,7 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
           </button>
         </div>
         <div className="viewport" ref={viewportRef}>
-          <div className="page-frame" style={{ width: PAGE_WIDTH * scale, height: pageHeight * scale }}>
+          <div className="page-frame" style={{ width: PAGE_WIDTH * scale, height: pageHeight * scale, visibility: viewport.measured ? undefined : "hidden" }}>
             <div className="page-scaler" style={{ transform: `scale(${scale})` }}>
               <NotePage
                 ref={pageRef}

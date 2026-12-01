@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { browserStorage } from "./browserStorage.ts";
 import type { ApiErrorBody, ResponseMeta } from "../../shared/api.ts";
 import type { NoteDocument } from "../../shared/document.ts";
 import type { DoodleSpec } from "../../shared/doodle.ts";
@@ -217,7 +218,7 @@ export const useNoteStore = create<State>()(
     }),
     {
       name: "ink-scribe:v1",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(browserStorage),
       // 外观偏好单独保存；完整文档由 drafts/controller 通过 IndexedDB 事务保存。
       partialize: (state) => ({ settings: state.settings }),
       merge: (persisted, current) => ({
