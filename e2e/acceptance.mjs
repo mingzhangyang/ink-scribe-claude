@@ -1416,11 +1416,14 @@ if (process.env.E2E_DRIFT_API_KEY ?? process.env.E2E_API_KEY) {
   const { page: noJs, context: noJsContext } = await newPage({ javaScriptEnabled: false, locale: "en-US", viewport: { width: 390, height: 844 } });
   await noJs.goto(`${URL}guide/`, { waitUntil: "networkidle" });
   const staticExample = JSON.parse(await noJs.locator('[data-guide-code="json"]').textContent());
+  const staticNativeExample = JSON.parse(await noJs.locator('[data-guide-code="native-json"]').textContent());
   check(
     "U2",
     "禁用 JavaScript 仍能阅读用户/agent/FAQ 和完整 JSON、机器规范链接",
     await noJs.locator("#users").isVisible() && await noJs.locator("#agents").isVisible() && await noJs.locator("#faq").isVisible() &&
       staticExample.schemaVersion === 1 && staticExample.note.sections.length > 0 && !("text" in staticExample) &&
+      staticNativeExample.schemaVersion === 2 && staticNativeExample.document.blocks[0].type === "hero" && !("note" in staticNativeExample) &&
+      (await noJs.locator('[data-guide-code="native-curl"]').textContent()).includes("/api/v2/notes/validate") &&
       await noJs.locator('a[href$="/api/v1/openapi.json"]').count() > 0 && await noJs.locator('a[href$="/llms.txt"]').count() > 0,
   );
   await noJsContext.close();
@@ -1449,7 +1452,7 @@ if (process.env.E2E_DRIFT_API_KEY ?? process.env.E2E_API_KEY) {
   check("U4", "说明页目录会跳到真实的 agent 章节", anchor.hash === "#agents" && anchor.top >= 0 && anchor.top < 160, JSON.stringify(anchor));
   await guideContext.grantPermissions(["clipboard-read", "clipboard-write"], { origin: ORIGIN });
   const copied = [];
-  for (const kind of ["json", "curl"]) {
+  for (const kind of ["json", "curl", "native-json", "native-curl"]) {
     const displayed = await guide.locator(`[data-guide-code="${kind}"]`).innerText();
     await guide.locator(`[data-guide-copy="${kind}"]`).click();
     const clipboard = await guide.evaluate(() => navigator.clipboard.readText());
@@ -1476,11 +1479,13 @@ if (process.env.E2E_DRIFT_API_KEY ?? process.env.E2E_API_KEY) {
   const enHeading = await guide.locator("main.guide-page h1").innerText();
   const englishExample = JSON.parse(await guide.locator('[data-guide-code="json"]').innerText());
   const englishCurl = await guide.locator('[data-guide-code="curl"]').innerText();
+  const englishNative = JSON.parse(await guide.locator('[data-guide-code="native-json"]').innerText());
   check(
     "U6",
     "切换英文同步更新说明与示例，保留顶部展开菜单而不重跳旧锚点",
     enHeading !== zhHeading && (await guide.locator("html").getAttribute("lang")) === "en" &&
       (await guide.title()).includes("guide") && englishExample.note.title === staticExample.note.title &&
+      JSON.stringify(englishNative) === JSON.stringify(staticNativeExample) &&
       englishCurl.includes(ORIGIN) && await guide.locator('.app-nav a[href="/guide"]').innerText() === "Guide" &&
       menuAfterLocale.hash === "#agents" && Math.abs(menuAfterLocale.scrollY) <= 1 && menuAfterLocale.expanded === "true" && menuAfterLocale.visible,
     JSON.stringify(menuAfterLocale),

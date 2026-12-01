@@ -157,7 +157,7 @@ const diagramsSchema: Schema = { type: "array", maxItems: DIAGRAM_LIMITS.maxBloc
 
 const noteSchema = object({
   title: plainText(NOTE_LIMITS.title, 1),
-  titleAccent: { ...plainText(NOTE_LIMITS.title, 1), description: "Optional exact unique substring of title, not the entire title; editorial layout only." },
+  titleAccent: { ...plainText(NOTE_LIMITS.title, 1), description: "Optional exact unique substring of title, not the entire title." },
   date: plainText(NOTE_LIMITS.date, 1),
   cues: { type: "array", maxItems: NOTE_LIMITS.maxCues,
     items: object({ keyword: plainText(NOTE_LIMITS.cueKeyword, 1), note: plainText(NOTE_LIMITS.cueNote) }) },
@@ -166,7 +166,7 @@ const noteSchema = object({
       heading: plainText(NOTE_LIMITS.heading, 1),
       content: plainText(NOTE_LIMITS.content, 1, true),
       cardColumns: { type: "integer", minimum: 2, maximum: 4, description: "Optional explicit grid width (2–4), only for card-grid presentation. Omit for automatic width." },
-      presentation: { ...choices(SECTION_PRESENTATIONS), description: "Optional editorial layout. columns/intro: two paragraphs separated by a blank line; card-grid/comparison: 2–8/2 label: body lines; steps: sequential numbered label: body lines; metrics: 2–4 label: compact numeric value lines; callout/quote: one plain line. Specialized roles require empty highlights. Verify facts before publishing." },
+      presentation: { ...choices(SECTION_PRESENTATIONS), description: "Optional v1 semantic presentation. Supported roles depend on appearance.layout; valid incompatible roles render as original prose. Cornell supports paragraph/steps/metrics/callout/quote; free-journal adds card-grid/comparison; minimal adds those and columns variants; editorial supports all including intro. columns/intro: two paragraphs separated by a blank line; card-grid/comparison: 2–8/2 label: body lines; steps: sequential numbered label: body lines; metrics: 2–4 label: compact numeric value lines; callout/quote: one plain line. Specialized roles require empty highlights. Verify facts before publishing." },
       highlights: { type: "array", maxItems: NOTE_LIMITS.maxHighlights, items: plainText(NOTE_LIMITS.highlight, 1),
         description: "Distinct phrases that each retain at least one non-overlapping match within a rendered content line after list markers are removed (Unicode case-insensitive). Earlier highlights take precedence over later overlapping matches." },
     }, ["content", "highlights"]) },
@@ -178,7 +178,7 @@ const noteSchema = object({
 }, ["title", "cues", "sections", "summary"]);
 
 const appearanceProperties: Record<string, Schema> = {
-  editorialTheme: { ...choices(EDITORIAL_THEMES), default: DEFAULT_EDITORIAL_THEME, description: "Legacy editorial theme; used when canvasTheme is absent." },
+  editorialTheme: { ...choices(EDITORIAL_THEMES), default: DEFAULT_EDITORIAL_THEME, description: "Legacy editorial theme, used for editorial layout when canvasTheme is absent. Prefer canvasTheme for cross-layout styling." },
   canvasTheme: { ...choices(CANVAS_THEMES), description: "Shared visual theme across layouts. original restores the layout default; absence retains legacy appearance." },
   typography: { ...choices(TYPOGRAPHY_MODES), description: "auto follows the layout default; handwriting uses selected script fonts; print uses theme print fonts; mixed uses handwritten headings and print body." },
   customPaperInk: { type: "boolean", description: "Override a preset's paper and ink with the authored paper/ink settings; rebase theme surfaces for legibility." },
@@ -256,13 +256,13 @@ export const EDITORIAL_PUBLISH_REQUEST_SCHEMA = {
   ...object({
     schemaVersion: { type: "integer", const: EDITORIAL_PUBLISH_VERSION },
     document: editorialDocumentSchema, template: { ...choices(TEMPLATES), default: "general" },
-    appearance: object({ ...appearanceProperties, layout: { type: "string", const: "editorial" } }, []),
+    appearance: object({ ...appearanceProperties, layout: { ...choices(STYLES), default: "editorial" } }, []),
     stickers: stickersSchema, doodleSpec: doodleSchema,
     visibility: { ...choices(["public", "unlisted"]), default: "unlisted" },
   }, ["schemaVersion", "document"]),
 };
 const editorialSnapshotSchema = object({
-  document: editorialDocumentSchema, settings: object({ ...appearanceProperties, layout: { type: "string", const: "editorial" } }, requiredSettings),
+  document: editorialDocumentSchema, settings: settingsSchema,
   stickers: stickersSchema, doodleSpec: doodleSchema,
 }, ["document", "settings", "stickers"]);
 

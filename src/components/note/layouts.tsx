@@ -164,10 +164,21 @@ function Editorial({ note, seed, naturalness, decorationNaturalness = naturalnes
     footer={<DoodleSlot doodle={doodle} seed={seed} naturalness={decorationNaturalness} />} />;
 }
 
+/** Adapt a native document directly, never through its metadata-only shell.
+ * Legacy notes retain their established layout and U3 semantic projection. */
+function compatibleNotebook(layout: NoteStyle, Legacy: (props: LayoutProps) => JSX.Element) {
+  return function CompatibleNotebook(props: LayoutProps) {
+    const { note, seed, naturalness, decorationNaturalness = naturalness, doodle } = props;
+    if (!note.editorialDocument) return <Legacy {...props} />;
+    return <EditorialDocumentView document={note.editorialDocument} layout={layout}
+      seed={seed} naturalness={naturalness}
+      footer={<DoodleSlot doodle={doodle} seed={seed} naturalness={decorationNaturalness} />} />;
+  };
+}
 export const LAYOUTS: Record<NoteStyle, (props: LayoutProps) => JSX.Element> = {
-  "hybrid-cornell": HybridCornell,
-  "classic-cornell": ClassicCornell,
-  "free-journal": FreeJournal,
-  minimal: Minimal,
+  "hybrid-cornell": compatibleNotebook("hybrid-cornell", HybridCornell),
+  "classic-cornell": compatibleNotebook("classic-cornell", ClassicCornell),
+  "free-journal": compatibleNotebook("free-journal", FreeJournal),
+  minimal: compatibleNotebook("minimal", Minimal),
   editorial: Editorial,
 };

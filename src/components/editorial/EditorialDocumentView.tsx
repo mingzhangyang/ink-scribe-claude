@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { EditorialBlock, EditorialCard, EditorialDocument } from "../../../shared/editorial.ts";
+import type { NoteStyle } from "../../../shared/options.ts";
 import { hashString } from "../../lib/random.ts";
 import { DiagramBlockView } from "../note/DiagramBlock.tsx";
 import { HandContent } from "../note/HandText.tsx";
@@ -122,8 +123,8 @@ export function EditorialBlockView({ block, seed, naturalness = 0, projected = f
 
 /** Deterministic flow renderer; accepts only the typed, validated content contract.
  * The surrounding canvas owns page size, paper, fonts, fit and export. */
-export function EditorialDocumentView({ document, seed, naturalness = 0, projected = false, footer }: {
-  document: EditorialDocument; seed: number; naturalness?: number; projected?: boolean; footer?: ReactNode;
+export function EditorialDocumentView({ document, seed, naturalness = 0, projected = false, layout = "editorial", footer }: {
+  document: EditorialDocument; seed: number; naturalness?: number; projected?: boolean; layout?: NoteStyle; footer?: ReactNode;
 }) {
   // Highlight palette slots follow reading order, including in column groups.
   const offsets = new Map<string, number>();
@@ -137,12 +138,48 @@ export function EditorialDocumentView({ document, seed, naturalness = 0, project
     }
   };
   document.blocks.forEach(count);
-
+  const render = (block: EditorialBlock) => <EditorialBlockView key={block.id} block={block} seed={seed}
+    naturalness={naturalness} projected={projected} offsets={offsets} />;
+  const notebook = layout !== "editorial" && !projected;
+  const cornell = notebook && (layout === "hybrid-cornell" || layout === "classic-cornell");
+  const journal = notebook && layout === "free-journal";
+  // Native documents may contain many more blocks, nested columns and
+  // authored details than NoteStructure. Keep the original tree and IDs.
+  // Cornell uses only *authored* section headers in its left-hand lane;
+  // content without a heading spans the width. Never manufacture cues or
+  // a summary from metadata, duplicate a heading, or flatten the tree.
+  const groups: { heading?: EditorialBlock; body: EditorialBlock[] }[] = [];
+  if (cornell) {
+    for (const block of document.blocks.slice(1)) {
+      if (block.type === "section-header") groups.push({ heading: block, body: [] });
+      else {
+        if (!groups.length) groups.push({ body: [] });
+        groups[groups.length - 1].body.push(block);
+      }
+    }
+  }
 
   return (
-    <article className="note-body editorial-document" lang={document.language === "zh" ? "zh-CN" : "en"}
-      data-editorial-version={document.schemaVersion} data-fit>
-      {document.blocks.map(block => <EditorialBlockView key={block.id} block={block} seed={seed} naturalness={naturalness} projected={projected} offsets={offsets} />)}
+    <article className={"note-body editorial-document" + (notebook ? " native-notebook notebook-module" : "")}
+      lang={document.language === "zh" ? "zh-CN" : "en"}
+      data-editorial-version={document.schemaVersion} data-native-layout={notebook ? layout : undefined} data-fit>
+      {cornell ? <>
+        {render(document.blocks[0])}
+        <div className="native-cornell-flow">
+          {groups.map(group => <section key={(group.heading ?? group.body[0]).id}
+            className="native-cornell-group" data-has-heading={!!group.heading}>
+            {group.heading ? <aside className="native-cornell-heading">{render(group.heading)}</aside> : null}
+            <div className="native-cornell-body">{group.body.map(render)}</div>
+          </section>)}
+        </div>
+      </> : journal ? <>
+        {render(document.blocks[0])}
+        <div className="native-journal-grid">
+          {document.blocks.slice(1).map((block, i) => <div key={block.id}
+            className={"native-journal-item journal-card journal-card-" + i % 4}
+            data-native-card={block.type}>{render(block)}</div>)}
+        </div>
+      </> : document.blocks.map(render)}
       {footer}
     </article>
   );

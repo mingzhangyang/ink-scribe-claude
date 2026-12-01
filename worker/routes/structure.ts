@@ -1,9 +1,8 @@
 import type { StructureRequest, StructureResponse } from "../../shared/api.ts";
 import { structureLocally } from "../../shared/heuristic.ts";
-import { structureSchemaForStyle, normalizeNoteStructure, noteLanguage, type NoteStructure } from "../../shared/note.ts";
-import { EDITORIAL_ANNOTATION_WARNING, editorialSourceIssues, restrictGeneratedPresentation } from "../../shared/editorial-composition.ts";
+import { structureSchemaForStyle, normalizeGeneratedNote, noteLanguage, type NoteStructure } from "../../shared/note.ts";
 import { DETAILS, isOneOf, LANGUAGES, STYLES, TEMPLATES, type Language } from "../../shared/options.ts";
-import { charLength, cleanText, detectLanguage } from "../../shared/text.ts";
+import { charLength, detectLanguage, normalizeStructureSource } from "../../shared/text.ts";
 import { runJsonTask, type AiBinding } from "../ai.ts";
 import { AppError, jsonResponse, readJsonBody } from "../http.ts";
 import { buildStructureMessages } from "../prompts.ts";
@@ -30,7 +29,7 @@ export function validateStructureRequest(body: unknown, maxInputChars: number): 
   if (length > maxInputChars) {
     throw new AppError(413, "TEXT_TOO_LONG", `文本过长（${length} 字），请控制在 ${maxInputChars} 字以内。`);
   }
-  const text = cleanText(record.text, maxInputChars, { multiline: true, keepMarkup: true, keepIndent: true });
+  const text = normalizeStructureSource(record.text);
   if (charLength(text) < 2) {
     throw new AppError(400, "INVALID_REQUEST", "文本内容过短，无法整理。");
   }
@@ -73,18 +72,7 @@ export async function generateNoteFromText(ctx: RouteContext, input: StructureRe
     user,
     schemaName: input.style === "editorial" ? "editorial_note" : "note_structure",
     schema: structureSchemaForStyle(input.style) as unknown as Record<string, unknown>,
-    normalize: (raw) => {
-      const normalized = normalizeNoteStructure(raw);
-      if (!normalized.ok) return normalized;
-      // All layouts use the same hard evidence gate. Check BEFORE restricting
-      // layout roles, so an unsupported hint cannot bypass source validation.
-      const errors = [
-        ...normalized.warnings.filter((warning) => warning.startsWith(EDITORIAL_ANNOTATION_WARNING)),
-        ...editorialSourceIssues(normalized.value, input.text),
-      ];
-      if (errors.length) return { ok: false, errors };
-      return { ...normalized, value: restrictGeneratedPresentation(normalized.value, input.style) };
-    },
+    normalize: (raw) => normalizeGeneratedNote(raw, input.text, input.style),
     check: (note) => (noteLanguage(note) === expected ? [] : [LANGUAGE_MISMATCH[input.language]]),
     invalidMessage: "无法生成有效的笔记结构，请重试。",
     onUsage: (attempts, usage) => {

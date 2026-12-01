@@ -100,7 +100,6 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
   const { block, siblings, parent } = at;
   const index = siblings.indexOf(block);
   const [message, setMessage] = useState("");
-  const settings = useNoteStore(s => s.settings);
   useEffect(() => { setMessage(""); useNoteStore.getState().endDiagramTransaction(); }, [block.id]);
   function commit(next: EditorialDocument, transactionKey?: string) {
     if (next === document || !isEditorialDocument(next)) { setMessage(t.invalid); return false; }
@@ -122,7 +121,7 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
     const doodleSpec = resolveDoodle(note, current.settings, current.aiDoodle);
     const request = {
       schemaVersion: 2, document, template: current.input.template,
-      appearance: { ...appearance, layout: "editorial", doodleMode: doodleSpec ? "auto" : "none" },
+      appearance: { ...appearance, doodleMode: doodleSpec ? "auto" : "none" },
       stickers: current.stickers, ...(doodleSpec ? { doodleSpec } : {}), visibility: "unlisted",
     };
     const valid = validateEditorialPublishRequest(request);
@@ -155,7 +154,6 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
     }}><option value="">{tr("选择类型…", "Choose a type…")}</option>{editorialInsertTypes.map(type => <option key={type} value={type}>{labels[type][zh ? 0 : 1]}</option>)}</select></label>
     <button type="button" className="btn btn-secondary" onClick={exportRequest}>{t.exportRequest}</button>
     <p className="hint">{t.exportHint}</p>
-    {settings.layout !== "editorial" ? <p className="hint is-warn">{t.layoutLocked}</p> : null}
     {message ? <p className="hint is-warn" role="alert">{message}</p> : null}
   </div>;
 }

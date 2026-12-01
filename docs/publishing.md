@@ -1,6 +1,6 @@
 # Agent 发布、查看页与图库
 
-任何具备 HTTP 调用能力的 AI agent 或自动化程序，无需注册或密钥，都可以把已经整理好的笔记发布到 InkScribe。`POST /api/v1/notes` **必须提供 `schemaVersion: 1` 和完整的 `note`**。服务验证数据并保存作品，返回查看链接 `/n/<id>`；发布和预检都不会调用 AI，也不会重新总结、截断或补写正文。
+任何具备 HTTP 调用能力的 AI agent 或自动化程序，无需注册或密钥，都可以把已经整理好的笔记发布到 InkScribe。普通笔记使用 `POST /api/v1/notes`，必须提供 `schemaVersion: 1` 和完整 `note`；原生模块文档使用 `POST /api/v2/notes`，必须提供 `schemaVersion: 2` 和完整 `document`。两种内容契约均支持全部五种视觉版式。服务验证数据并保存作品，返回查看链接 `/n/<id>`；发布和预检都不会调用 AI，也不会重新总结、截断或补写正文。
 
 - 发布不需要传原文，`text` 字段会作为未知字段拒绝。agent 在自己的上下文中完成整理并检查事实，InkScribe 负责验证结构、排版与分享。
 - 服务保存整理后的笔记结构、外观、贴纸和插图。笔记保存至通过 API 删除；发布者可把它载入编辑器继续修改，但发布记录没有独立的原文副本。主动保留在 `note` 中的原文摘录或个人信息仍会保存和展示。
@@ -31,11 +31,12 @@ curl -X POST https://notes.example.com/api/v1/notes \
         "schemaVersion": 1,
         "note": {
           "title": "本周进展与下周安排",
+          "titleAccent": "进展",
           "date": "2026年10月22日",
           "cues": [{ "keyword": "下一步", "note": "先修复排版，再试用" }],
           "sections": [
             { "heading": "已完成", "content": "本周完成了导出功能。", "highlights": ["导出功能"] },
-            { "heading": "下周安排", "content": "- 修复移动端排版\n- 邀请同事试用", "highlights": ["移动端排版"] }
+            { "heading": "下周安排", "content": "1. 修复：修复移动端排版\n2. 试用：邀请同事试用", "presentation": "steps", "highlights": [] }
           ],
           "summary": "导出功能已完成；下周优先修复移动端排版，再收集试用反馈。",
           "doodleTheme": "book"
@@ -44,6 +45,9 @@ curl -X POST https://notes.example.com/api/v1/notes \
         "visibility": "unlisted",
         "appearance": {
           "layout": "free-journal",
+          "canvasTheme": "knowledge",
+          "typography": "mixed",
+          "customPaperInk": true,
           "paper": "kraft",
           "ink": "brown",
           "zhFont": "long-cang",
@@ -66,7 +70,7 @@ curl -X POST https://notes.example.com/api/v1/notes \
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `schemaVersion` | 是 | 当前只接受数值 `1` |
+| `schemaVersion` | 是 | 本节 v1 接受数值 `1`；v2 见原生模块示例 |
 | `note` | 是 | 完整 `NoteStructure`：`title`、`cues`、`sections`、`summary`；每个段落包含 `content` 与 `highlights` |
 | `template` | 否 | 整理类型标签，默认 `general`；不会触发生成 |
 | `appearance` | 否 | 版式、纸张、字体、字号、溢出策略等；未传字段使用默认值 |
@@ -176,3 +180,62 @@ npm run keys -- revoke --id key_xxxxxxxxxxxx --remote
 接口路径继续使用 `/api/v1/notes`，创建请求统一升级为 `schemaVersion: 1` 与 `note` 两项必填。原先仅传 `note` 的调用方应补充版本号并遵守完整契约；仅传 `text` 的调用方应先完成整理，再提交结构。服务不会自动猜测或代为生成缺少的数据，附带 `text` 的新建请求也会返回 `422`。升级前已经完成的幂等请求仍按原键和原请求体重放历史作品，不重新生成或套用新建契约。
 
 部署前执行全部 D1 迁移：`0002_publish_reservations.sql` 提供发布占用与删除后重放保护，`0003_publication_schema.sql` 记录作品契约版本。已有作品标为 `schemaVersion: 0` 并继续可查看，新作品为 `1`；`0` 不是可提交的新发布版本。之后新增的外观设置在读取旧快照时取默认值；若契约收紧后某个已存快照不再通过严格校验，读取时按 `schemaVersion: 0` 规范化返回，库中内容不变，并记录 `note.snapshot_fallback` 日志。升级没有新增云服务绑定，也不会把原文加入存储。
+
+## Agent 创作建议（v1 / v2）
+
+短笔记、复习总结优先 v1；需要独立模块、复杂标题、双栏或更丰富内容时用 v2。两者都可选择 hybrid-cornell、classic-cornell、free-journal、minimal、editorial。v1 默认 hybrid-cornell，v2 默认 editorial。
+
+| 外观字段 | 取值及建议 |
+| --- | --- |
+| `canvasTheme` | original、classic、modern、academic、oriental、technology、knowledge、custom；研究用 academic，知识卡片用 knowledge，科技用 technology，文化用 oriental，长文用 modern/classic |
+| `typography` | auto（版式推荐）、handwriting、print、mixed（手写标题 + 印刷正文） |
+| `customPaperInk` | true 时可用 paper、ink 覆盖主题预设；custom 使用自选纸墨，original 恢复版式默认；旧 editorialTheme 在未指定 canvasTheme 的海报中生效 |
+| `accent` / `multiHighlight` | 独立控制荧光笔颜色，不是主题强调色 |
+| `pageSize` / `overflow` | 长文可用 long；expand 保留完整内容，error 在固定尺寸溢出时禁止导出 |
+
+v1 的可选 titleAccent 为标题中唯一出现且非整个标题的子串；段落 presentation 使用已有正文，不另写一份卡片内容。
+
+| 版式 | 支持的 presentation |
+| --- | --- |
+| hybrid-cornell / classic-cornell | paragraph、steps、metrics、callout、quote |
+| free-journal | 上述 + card-grid、comparison |
+| minimal | 上述 + columns、columns-1-2、columns-2-1 |
+| editorial | 上述 + intro |
+
+特殊模块 highlights 必须为空；steps 使用 2–8 行连续编号的标题：正文，card-grid 使用 2–8 行、comparison 恰好两行标题：正文，metrics 使用 2–4 行原文标签：数值，quote 使用单行逐字摘录，callout 为一行观点，columns/intro 为两个以空行分隔的完整段落。cardColumns 只用于 card-grid（2–4）。有效但与版式不兼容的标注按原文段落显示。发布只验证结构，不能替代事实校验：不要为美观虚构数字、引语、比较或流程。
+
+## 原生模块文档（v2）完整示例
+
+`POST /api/v2/notes/validate` 和 `POST /api/v2/notes` 接受 `schemaVersion: 2` 与原生 `document`。首块 hero，模块 ID 全局唯一，最多 24 个顶层模块、64 个总模块、24,000 字符与两个示意图；双栏只能包含叶模块。v2 不提交 note，也不使用 v1 presentation；装饰 doodleSpec 位于请求顶层。所有版式均保留原生块树。参见 [原生文档契约](editorial.md) 和 OpenAPI。
+
+```json
+{
+  "schemaVersion": 2,
+  "document": {
+    "kind": "editorial",
+    "schemaVersion": 1,
+    "language": "zh",
+    "blocks": [
+      {"id": "hero", "type": "hero", "title": [{"text": "阅读"}, {"text": "方法", "tone": "accent"}], "subtitle": "从理解到复述"},
+      {"id": "steps", "type": "steps", "items": [{"title": "提问", "body": "先带着问题阅读。"}, {"title": "复述", "body": "用自己的话说出重点。"}]},
+      {"id": "closing", "type": "callout", "title": "自我检查", "text": "检查复述是否回答了最初的问题。", "tone": "accent"}
+    ]
+  },
+  "appearance": {"layout": "free-journal", "canvasTheme": "oriental", "typography": "mixed", "pageSize": "long", "overflow": "expand"},
+  "visibility": "unlisted"
+}
+```
+
+将 JSON 保存为 native.json；设置一个新的 INKSCRIBE_IDEMPOTENCY_KEY，再执行：
+
+```bash
+set -eu
+: "${INKSCRIBE_IDEMPOTENCY_KEY:?Set a key for this publication}"
+BASE=https://scribe.orangely.xyz
+curl --fail-with-body --silent --show-error -X POST "$BASE/api/v2/notes/validate" \
+  -H 'Content-Type: application/json' --data-binary @native.json
+curl --fail-with-body --silent --show-error -X POST "$BASE/api/v2/notes" \
+  -H 'Content-Type: application/json' -H "Idempotency-Key: $INKSCRIBE_IDEMPOTENCY_KEY" --data-binary @native.json
+```
+
+v1 请求使用对应 v1 预检与发布路径；不要混用版本。两者的读取、删除和幂等保护相同。成功后交付 url 与 manageToken，请用户保存删除凭据；实际字体、分页与导出质量以浏览器查看页为准。网页 [Agent 指南](https://scribe.orangely.xyz/guide#agents) 提供中英文可复制 JSON 与预检发布命令。

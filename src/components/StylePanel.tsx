@@ -53,7 +53,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
     <div className="panel-body">
       <fieldset className="field">
         <legend>{t.style.layout}</legend>
-        {native ? <p className="hint">{t.content.nativeEditorial.layoutLocked}</p> : null}
+        {native ? <p className="hint">{t.content.nativeEditorial.layoutCompatible}</p> : null}
         <div className="layout-grid-options" role="radiogroup" aria-label={t.style.layout}>
           {STYLES.map((style) => (
             <button
@@ -61,7 +61,6 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
               type="button"
               role="radio"
               aria-checked={settings.layout === style}
-              disabled={native && style !== "editorial"}
               className={`layout-option${settings.layout === style ? " is-active" : ""}`}
               onClick={() => set({ layout: style })}
             >

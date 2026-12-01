@@ -33,7 +33,6 @@ export function InputPanel({ maxChars, importState, onImportFile, onClose, onSub
   const status = useNoteStore((s) => s.status);
   const setInput = useNoteStore((s) => s.setInput);
   const layout = useNoteStore((s) => s.settings.layout);
-  const native = useNoteStore((s) => !!s.note?.editorialDocument);
   const setSettings = useNoteStore((s) => s.setSettings);
   const locale = usePreferences((s) => s.locale);
   const t = useT();
@@ -169,7 +168,7 @@ export function InputPanel({ maxChars, importState, onImportFile, onClose, onSub
           <div id={optionsId} className={`options-fields${optionsOpen ? " is-open" : ""}`}>
             <label className="field">
               <span>{t.style.layout}</span>
-              <select aria-label={t.style.layout} value={layout} disabled={loading || native}
+              <select aria-label={t.style.layout} value={layout} disabled={loading}
                 onChange={(e) => setSettings({ layout: e.target.value as NoteStyle })}>
                 {STYLES.map((style) => <option key={style} value={style}>{t.options.styles[style]}</option>)}
               </select>

@@ -710,6 +710,23 @@ describe("native editorial publication v2", () => {
     const removed = await call(request("DELETE", "/api/v1/notes/" + first.body!.id, { key: null, headers: { "X-Manage-Token": first.body!.manageToken } }));
     expect(removed.response.status).toBe(204);
   });
+  it.each(["hybrid-cornell", "classic-cornell", "free-journal", "minimal", "editorial"])("publishes native content in %s without a duplicate body", async layout => {
+    const input = { ...body, appearance: { layout, pageSize: "long" }, visibility: "public" };
+    const validated = await call(request("POST", "/api/v2/notes/validate", { body: input }));
+    expect(validated.response.status).toBe(200);
+    const created = await call(request("POST", "/api/v2/notes", { body: input }));
+    expect(created.response.status).toBe(201);
+    expect(created.body!.layout).toBe(layout);
+    expect(created.body!.settings.layout).toBe(layout);
+    expect(created.body!.document).toEqual(document);
+    expect(created.body!.note).toBeUndefined();
+    const read = await call(request("GET", "/api/notes/" + created.body!.id, { key: null }));
+    expect(read.body!.settings.layout).toBe(layout);
+    expect(read.body!.document).toEqual(document);
+    const gallery = await call(request("GET", "/api/gallery", { key: null }));
+    expect(gallery.body!.items).toContainEqual(expect.objectContaining({ id: created.body!.id, layout }));
+    expect(env.AI.run).not.toHaveBeenCalled();
+  });
   it("retains gallery privacy and lets authenticated publishers list public native posters", async () => {
     const denied = await call(request("POST", "/api/v2/notes", { key: null, body: { ...body, visibility: "public" } }));
     expect(denied.response.status).toBe(422);

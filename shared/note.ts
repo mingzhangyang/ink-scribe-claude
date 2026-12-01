@@ -1,6 +1,6 @@
 import { parseContentLines, splitHighlights } from "./content.ts";
 import type { EditorialDocument } from "./editorial.ts";
-import { composeSection, EDITORIAL_ANNOTATION_WARNING, isSectionPresentation, isCardColumns, LAYOUT_PRESENTATIONS, SECTION_PRESENTATIONS, validTitleAccent, type CardColumns, type SectionPresentation } from "./editorial-composition.ts";
+import { composeSection, EDITORIAL_ANNOTATION_WARNING, editorialSourceIssues, restrictGeneratedPresentation, isSectionPresentation, isCardColumns, LAYOUT_PRESENTATIONS, SECTION_PRESENTATIONS, validTitleAccent, type CardColumns, type SectionPresentation } from "./editorial-composition.ts";
 import type { NoteStyle } from "./options.ts";
 import { normalizeDoodleSpec, type DoodleSpec, type NormalizeResult } from "./doodle.ts";
 import { validDiagramBlocks, type DiagramBlock } from "./diagram.ts";
@@ -213,6 +213,20 @@ export function normalizeNoteStructure(input: unknown): NormalizeResult<NoteStru
   }
 
   return { ok: true, value: note, warnings };
+}
+
+/** Shared trust boundary for both Worker generation and client responses.
+ * Validate source evidence before dropping an incompatible visual hint.
+ * Drafts and manually authored publications deliberately use other guards. */
+export function normalizeGeneratedNote(raw: unknown, source: string, style: NoteStyle): NormalizeResult<NoteStructure> {
+  const normalized = normalizeNoteStructure(raw);
+  if (!normalized.ok) return normalized;
+  const errors = [
+    ...normalized.warnings.filter(warning => warning.startsWith(EDITORIAL_ANNOTATION_WARNING)),
+    ...editorialSourceIssues(normalized.value, source),
+  ];
+  if (errors.length) return { ok: false, errors };
+  return { ...normalized, value: restrictGeneratedPresentation(normalized.value, style) };
 }
 
 /** 提供给 Workers AI JSON 模式的 Schema。doodleSpec 由 /api/doodle 单独生成，不在此处要求。 */

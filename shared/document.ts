@@ -4,7 +4,7 @@ import { composeSection, isCardColumns, isSectionPresentation, validTitleAccent 
 import { normalizeDoodleSpec, type DoodleSpec } from "./doodle.ts";
 import { validDiagramBlocks } from "./diagram.ts";
 import type { NoteStructure } from "./note.ts";
-import { DETAILS, LANGUAGES, TEMPLATES, isOneOf, type Detail, type Language, type Template } from "./options.ts";
+import { DETAILS, LANGUAGES, STYLES, TEMPLATES, isOneOf, type Detail, type Language, type Template } from "./options.ts";
 import { sanitizeSettings, type Settings } from "./settings.ts";
 import { STICKER_TYPES, type StickerItem } from "./stickers.ts";
 import { DOODLE_THEMES } from "./themes.ts";
@@ -78,7 +78,8 @@ export function readDocument(value: unknown): NoteDocument {
   return {
     input: { text: value.input.text, template: value.input.template, language: value.input.language, detail: value.input.detail },
     ...(value.generatedFrom !== undefined && value.generatedFrom !== value.input.text ? { generatedFrom: value.generatedFrom } : {}),
-    note, settings: { ...sanitizeSettings(value.settings), ...(note?.editorialDocument ? { layout: "editorial" as const } : {}) },
+    note, settings: { ...sanitizeSettings(value.settings),
+      ...(note?.editorialDocument && (!record(value.settings) || !isOneOf(STYLES, value.settings.layout)) ? { layout: "editorial" as const } : {}) },
     stickers: value.stickers.map((s: unknown): StickerItem => {
       if (!record(s) || !text(s.id) || !isOneOf(STICKER_TYPES, s.type) || !optionalText(s.variant)
         || (s.flip !== undefined && typeof s.flip !== "boolean")
