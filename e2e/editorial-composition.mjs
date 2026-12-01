@@ -1,4 +1,6 @@
 // Real browser generation flow with a deterministic, source-grounded response.
+import { readFile } from "node:fs/promises";
+
 export async function verifyEditorialComposition({ newPage, check, url, outputDir, openInput, waitForNoteReady, pngSize }) {
   const { page, context } = await newPage();
   const note = {
@@ -158,13 +160,61 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     await page.locator('.editorial-theme-choice[data-theme-id="technology"]').click();
     await waitForNoteReady(page);
     await page.getByRole("tab", { name: "导出" }).click();
+    const titleBounds = await canvas.evaluate((el) => {
+      const paper = el.getBoundingClientRect();
+      const title = el.querySelector(".editorial-title").getBoundingClientRect();
+      return { left: (title.left - paper.left) / paper.width, top: (title.top - paper.top) / paper.height,
+        right: (title.right - paper.left) / paper.width, bottom: (title.bottom - paper.top) / paper.height };
+    });
     const [darkDownload] = await Promise.all([
       page.waitForEvent("download", { timeout: 60000 }),
       page.getByRole("button", { name: "下载图片", exact: true }).click(),
     ]);
     const darkFile = outputDir + "/editorial-e6-technology-export.png";
     await darkDownload.saveAs(darkFile);
-    check("E6-A-export", "深色主题经过相同字体嵌入和 PNG 导出流程", pngSize(darkFile).sig === "PNG");
+    const png = await page.evaluate(async ({ base64, titleBounds }) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      try {
+        const w = bitmap.width, h = bitmap.height;
+        const surface = document.createElement("canvas");
+        surface.width = w;
+        surface.height = h;
+        const ctx = surface.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(bitmap, 0, 0);
+        const closeTo = (data, i, rgb) => data[i + 3] === 255 &&
+          rgb.every((channel, n) => Math.abs(data[i + n] - channel) <= 8);
+        const countMatches = (data, colors) => {
+          let count = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (colors.some((rgb) => closeTo(data, i, rgb))) count++;
+          }
+          return count;
+        };
+        // The Technology preset has 44px top and 46px left padding on an 840px
+        // artboard. A 1%-3% of width square stays inside its empty paper margin.
+        const start = Math.floor(w * 0.01);
+        const end = Math.ceil(w * 0.03);
+        const paper = ctx.getImageData(start, start, end - start, end - start).data;
+        const paperPixels = paper.length / 4;
+        const paperMatches = countMatches(paper, [[16, 28, 44]]);
+        // Check actual title ink/accent, not a shadow, border or transparent pixel.
+        const x0 = Math.max(0, Math.floor(titleBounds.left * w));
+        const y0 = Math.max(0, Math.floor(titleBounds.top * h));
+        const x1 = Math.min(w, Math.ceil(titleBounds.right * w));
+        const y1 = Math.min(h, Math.ceil(titleBounds.bottom * h));
+        const title = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+        const foregroundMatches = countMatches(title, [[233, 242, 250], [119, 217, 245]]);
+        return { w, h, paperPixels, paperMatches, foregroundMatches };
+      } finally {
+        bitmap.close();
+      }
+    }, { base64: (await readFile(darkFile)).toString("base64"), titleBounds });
+    const header = pngSize(darkFile);
+    check("E6-A-export", "深色主题 PNG 保留纸色和标题前景", header.sig === "PNG" &&
+      png.w > 0 && png.h > 0 && png.w === header.w && png.h === header.h &&
+      png.paperPixels > 0 && png.paperMatches >= png.paperPixels * 0.99 && png.foregroundMatches >= 20,
+      JSON.stringify(png));
     check("E3/E4/E5-errors", "杂志生成、编辑及导出无脚本错误", page.errors.length === 0, page.errors.join("; "));
   } finally {
     await context.close();
