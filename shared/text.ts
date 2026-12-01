@@ -16,11 +16,14 @@ export type CleanOptions = {
   keepIndent?: boolean;
 };
 
+/** Normalize physical line/paragraph boundaries before stripping control characters. */
+export function normalizeLineBreaks(text: string): string {
+  return text.replace(/\r\n?|[\u000B\u000C\u0085\u2028\u2029]/g, "\n");
+}
+
 export function cleanText(value: unknown, maxChars: number, options: CleanOptions = {}): string {
   if (typeof value !== "string" && typeof value !== "number") return "";
-  let text = String(value)
-    .replace(/\r\n?/g, "\n")
-    .replace(CONTROL_CHARS, "");
+  let text = normalizeLineBreaks(String(value)).replace(CONTROL_CHARS, "");
   if (!options.keepIndent) text = text.replace(/\t/g, " ");
   if (!options.keepMarkup) text = text.replace(HTML_TAG, "").replace(MD_EMPHASIS, "");
 

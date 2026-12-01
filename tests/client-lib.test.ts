@@ -352,12 +352,16 @@ describe("editorial generation response", () => {
     { text: "Count: 1<sup>2</sup>\nRate: 90%", content: "Count: 12\nRate: 90%", presentation: "metrics" },
     { text: "Count: 1**2**\nRate: 90%", content: "Count: 12\nRate: 90%", presentation: "metrics" },
     { text: "Keep the<br> source.", content: "Keep the source.", presentation: "quote" },
-  ])("rejects editorial evidence synthesized across markup: $text", async ({ text, content, presentation }) => {
+    ...["\u2028", "\u2029", "\u0085", "\v", "\f"].flatMap((separator) => [
+      { text: `Count: 1${separator}2\nRate: 90%`, content: "Count: 12\nRate: 90%", presentation: "metrics" },
+      { text: `Keep the${separator} source.`, content: "Keep the source.", presentation: "quote" },
+    ]),
+  ])("rejects editorial evidence synthesized across markup or line breaks: $text", async ({ text, content, presentation }) => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note: { ...note, sections: [{ content, presentation, highlights: [] }] }, meta })));
     await expect(structureText({ ...request, text })).rejects.toMatchObject({ detail: { code: "AI_OUTPUT_INVALID" } });
   });
-  it("accepts complete formatted metric fields and quotations", async () => {
-    const text = "**Count:** **12**\nRate: <strong>90%</strong>\n<em>Keep the source.</em>";
+  it.each(["\n", "\r\n", "\r", "\u2028", "\u2029", "\u0085", "\v", "\f"])("accepts complete formatted metric fields and quotations with separator %j", async (separator) => {
+    const text = ["**Count:** **12**", "Rate: <strong>90%</strong>", "<em>Keep the source.</em>"].join(separator);
     const sections = [...note.sections, { content: "Keep the source.", presentation: "quote", highlights: [] }];
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note: { ...note, sections }, meta })));
     expect((await structureText({ ...request, text })).note.sections).toEqual(sections);

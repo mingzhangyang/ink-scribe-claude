@@ -1,6 +1,6 @@
 import { parseContentLines } from "./content.ts";
 import type { NoteSection, NoteStructure } from "./note.ts";
-import { charLength } from "./text.ts";
+import { charLength, normalizeLineBreaks } from "./text.ts";
 
 /**
  * E3 annotations describe the presentation of existing note content. No
@@ -130,7 +130,7 @@ function sourceMetric(text: string): ReturnType<typeof metricPair> {
  */
 export function editorialSourceIssues(note: NoteStructure, source: string): string[] {
   // Normalize whitespace without deleting markup or joining physical lines.
-  const sourceLines = source.replace(/\r\n?/g, "\n").split("\n")
+  const sourceLines = normalizeLineBreaks(source).split("\n")
     .map((line) => line.replace(/[ \t]+/g, " ").trim());
   const quoteLines = sourceLines.map(unwrapEvidence).filter((line) => !ambiguousMarkup(line));
   const sourceMetrics = parseContentLines(sourceLines.join("\n")).flatMap((line) => {

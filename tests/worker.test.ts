@@ -123,7 +123,11 @@ describe("POST /api/structure", () => {
     { text: "参与者：1<sup>2</sup>\n完成率：90%", content: "参与者：12\n完成率：90%", presentation: "metrics" },
     { text: "参与者：1**2**\n完成率：90%", content: "参与者：12\n完成率：90%", presentation: "metrics" },
     { text: "以原文<br>为依据。", content: "以原文为依据。", presentation: "quote" },
-  ])("rejects editorial evidence synthesized across markup: $text", async ({ text, content, presentation }) => {
+    ...["\u2028", "\u2029", "\u0085", "\v", "\f"].flatMap((separator) => [
+      { text: `参与者：1${separator}2\n完成率：90%`, content: "参与者：12\n完成率：90%", presentation: "metrics" },
+      { text: `以原文${separator}为依据。`, content: "以原文为依据。", presentation: "quote" },
+    ]),
+  ])("rejects editorial evidence synthesized across markup or line breaks: $text", async ({ text, content, presentation }) => {
     const output = { ...goodNote, sections: [{ content, presentation, highlights: [] }] };
     const env = makeEnv(async () => ({ response: output }));
     const result = await call(post("/api/structure", { text, style: "editorial" }), env);
@@ -132,8 +136,8 @@ describe("POST /api/structure", () => {
     expect((env.AI.run as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
   });
 
-  it("accepts complete formatted metric fields and quotations", async () => {
-    const text = "**参与者：** **12**\n完成率：<strong>90%</strong>\n<em>以原文为依据。</em>";
+  it.each(["\n", "\r\n", "\r", "\u2028", "\u2029", "\u0085", "\v", "\f"])("accepts complete formatted metric fields and quotations with separator %j", async (separator) => {
+    const text = ["**参与者：** **12**", "完成率：<strong>90%</strong>", "<em>以原文为依据。</em>"].join(separator);
     const sections = [
       { content: "参与者：12\n完成率：90%", highlights: [], presentation: "metrics" },
       { content: "以原文为依据。", highlights: [], presentation: "quote" },
