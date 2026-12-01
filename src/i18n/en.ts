@@ -570,6 +570,7 @@ export const en: Messages = {
       exportRequest: "Download agent publication JSON", exportHint: "Downloads locally without uploading or publishing. An agent can validate and publish it using the v2 API.",
       invalidRequest: "Publication data failed validation:",
     },
+    modulePlainFallback: "This layout displays the module as prose. Switch to a compatible layout to restore it. Editing the raw body clears the module hint.",
     editorialPresentationHint: "Editing the raw body or highlights restores a plain paragraph. Use Edit module to change structured fields and retain the layout.",
     editorial: {
       modules: (count, max) => `Poster modules (${count}/${max})`,

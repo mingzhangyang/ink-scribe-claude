@@ -26,7 +26,7 @@
 }
 .editorial-document > * { flex: none; min-width: 0; }
 .editorial-block, .editorial-column, .editorial-card, .editorial-metric { min-width: 0; }
-.editorial-document [data-fit-text] { overflow-wrap: anywhere; white-space: pre-wrap; }
+.editorial-document [data-fit-text], .notebook-module [data-fit-text] { overflow-wrap: anywhere; white-space: pre-wrap; }
 .editorial-hero {
   text-align: var(--editorial-hero-align, center);
   padding: var(--editorial-hero-padding, 0.35em 0 1.05em);
@@ -184,6 +184,54 @@
 .editorial-divider { margin: 0; border: 0; border-top: var(--editorial-divider, 1px solid var(--editorial-rule)); }
 .editorial-document .doodle-slot { align-self: end; width: 115px; height: 115px; }
 .editorial-document .diagram-ink .diagram-label { font-family: var(--editorial-label, var(--editorial-sans)); font-weight: 400; }
+
+/* U3: use the same module markup inside existing notebook geometry.
+   Only the space budget changes. U1 supplies theme/typography tokens; the
+   original notebook uses ink/paper-derived fallbacks, never print fonts. */
+.note-title [data-title-text] .title-accent {
+  color: var(--editorial-accent, var(--doodle-accent));
+  background: none;
+  padding: 0;
+  margin: 0;
+}
+.notebook-module {
+  min-width: 0;
+  --editorial-grid-gap: 0.42em;
+  --editorial-card-padding: 0.45em 0.55em;
+  --editorial-number-size: 1.55em;
+  --editorial-column-gap: 0.7em;
+}
+.note-page:not([data-canvas-theme]) .notebook-module {
+  --editorial-accent: var(--doodle-accent);
+  --editorial-secondary: var(--ink);
+  --editorial-muted: var(--ink-muted);
+  --editorial-rule: var(--ink-faint);
+  --editorial-surface: color-mix(in srgb, var(--paper) 92%, var(--ink) 8%);
+  --editorial-warm: color-mix(in srgb, var(--paper) 90%, var(--doodle-accent) 10%);
+  --editorial-cool: color-mix(in srgb, var(--paper) 94%, var(--ink) 6%);
+}
+.notebook-module .editorial-card, .notebook-module .editorial-metrics { box-shadow: none; }
+.notebook-module .editorial-number { font-size: 1.25em; }
+.notebook-module .editorial-quote { background: var(--editorial-warm); color: var(--ink); text-align: left; }
+.notebook-module .editorial-quote blockquote { font-size: 1.06em; }
+.note-page[data-typography="handwriting"] .notebook-module :is(.editorial-number, .editorial-metric-value, .editorial-quote blockquote) { font-weight: 400; }
+/* Cornell and narrow journal cards use vertical steps, not crowded columns. */
+.note-page:is(.layout-hybrid-cornell, .layout-classic-cornell, .layout-free-journal) .notebook-module .editorial-steps {
+  grid-template-columns: minmax(0, 1fr);
+}
+.note-page:is(.layout-hybrid-cornell, .layout-classic-cornell, .layout-free-journal) .notebook-module .editorial-steps .editorial-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.15em 0.55em; text-align: left;
+  border: 0; border-left: 2px solid var(--editorial-accent); border-radius: 0.25em;
+}
+.note-page:is(.layout-hybrid-cornell, .layout-classic-cornell, .layout-free-journal) .notebook-module .editorial-steps .editorial-number { grid-row: span 2; }
+.note-page:is(.layout-hybrid-cornell, .layout-classic-cornell, .layout-free-journal) .notebook-module .editorial-steps .editorial-card-body { grid-column: 2; }
+.note-page:is(.layout-hybrid-cornell, .layout-classic-cornell, .layout-free-journal) .notebook-module .editorial-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.note-page:is(.layout-hybrid-cornell, .layout-classic-cornell, .layout-free-journal) .notebook-module .editorial-metric:nth-child(odd) { border-left: 0; }
+/* Cards/comparisons span journal columns like existing diagram-bearing cards. */
+.layout-free-journal .journal-card:has(.notebook-module:is([data-semantic-module="card-grid"], [data-semantic-module="comparison"])) { column-span: all; }
+.layout-free-journal.is-long .journal-card:has(.notebook-module:is([data-semantic-module="card-grid"], [data-semantic-module="comparison"])) { grid-column: 1 / -1; }
 
 /* Compact schematic thumbnails: the palette, type, rules and card treatments
    come from the artboard's theme registry, not separate image assets. */

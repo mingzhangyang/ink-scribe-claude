@@ -1,7 +1,7 @@
 import type { StructureRequest, StructureResponse } from "../../shared/api.ts";
 import { structureLocally } from "../../shared/heuristic.ts";
-import { EDITORIAL_NOTE_JSON_SCHEMA, NOTE_JSON_SCHEMA, normalizeNoteStructure, noteLanguage, type NoteStructure } from "../../shared/note.ts";
-import { EDITORIAL_ANNOTATION_WARNING, editorialSourceIssues, stripEditorialAnnotations } from "../../shared/editorial-composition.ts";
+import { structureSchemaForStyle, normalizeNoteStructure, noteLanguage, type NoteStructure } from "../../shared/note.ts";
+import { EDITORIAL_ANNOTATION_WARNING, editorialSourceIssues, restrictGeneratedPresentation } from "../../shared/editorial-composition.ts";
 import { DETAILS, isOneOf, LANGUAGES, STYLES, TEMPLATES, type Language } from "../../shared/options.ts";
 import { charLength, cleanText, detectLanguage } from "../../shared/text.ts";
 import { runJsonTask, type AiBinding } from "../ai.ts";
@@ -68,27 +68,22 @@ export async function generateNoteFromText(ctx: RouteContext, input: StructureRe
   // detectLanguage 只区分中日韩文字与其他文字。“跟随原文”时据此核对笔记与原文同属一类：能发现英文等原文被写成中文笔记，
   // 但不替模型选定语言，日文、韩文原文不会被当成中文，法文、德文等原文也不会被改成英文
   const expected = input.language === "auto" ? detectLanguage(input.text) : input.language;
-  const editorial = input.style === "editorial";
   const result = await runJsonTask(env.AI as unknown as AiBinding, config.structure, {
     system,
     user,
-    schemaName: editorial ? "editorial_note" : "note_structure",
-    schema: (editorial ? EDITORIAL_NOTE_JSON_SCHEMA : NOTE_JSON_SCHEMA) as unknown as Record<string, unknown>,
+    schemaName: input.style === "editorial" ? "editorial_note" : "note_structure",
+    schema: structureSchemaForStyle(input.style) as unknown as Record<string, unknown>,
     normalize: (raw) => {
       const normalized = normalizeNoteStructure(raw);
       if (!normalized.ok) return normalized;
-      if (!editorial) return {
-        ...normalized, value: stripEditorialAnnotations(normalized.value),
-        warnings: normalized.warnings.filter((warning) => !warning.startsWith(EDITORIAL_ANNOTATION_WARNING)),
-      };
-      // Do not use runJsonTask's soft semantic fallback for invented metrics or
-      // quotations. Invalid editorial output must be repaired or rejected.
+      // All layouts use the same hard evidence gate. Check BEFORE restricting
+      // layout roles, so an unsupported hint cannot bypass source validation.
       const errors = [
         ...normalized.warnings.filter((warning) => warning.startsWith(EDITORIAL_ANNOTATION_WARNING)),
         ...editorialSourceIssues(normalized.value, input.text),
       ];
       if (errors.length) return { ok: false, errors };
-      return normalized;
+      return { ...normalized, value: restrictGeneratedPresentation(normalized.value, input.style) };
     },
     check: (note) => (noteLanguage(note) === expected ? [] : [LANGUAGE_MISMATCH[input.language]]),
     invalidMessage: "无法生成有效的笔记结构，请重试。",

@@ -5,6 +5,10 @@ import { editorialFromNote, isEditorialDocument, EDITORIAL_LIMITS, type Editoria
 import type { NoteStructure } from "../shared/note.ts";
 import { validatePublishRequest } from "../shared/publishing.ts";
 import { EditorialDocumentView } from "../src/components/editorial/EditorialDocumentView.tsx";
+import { LAYOUTS } from "../src/components/note/layouts.tsx";
+import { labelsFor } from "../src/components/note/parts.tsx";
+import { STYLES } from "../shared/options.ts";
+import { allowsPresentation } from "../shared/editorial-composition.ts";
 
 const note: NoteStructure = {
   title: "原始标题",
@@ -171,5 +175,44 @@ describe("E1 renderer", () => {
     expect(html).toContain("editorial-emphasis");
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(html).not.toContain("<img src=x");
+  });
+});
+
+
+describe("U3 shared notebook modules", () => {
+  const semantic: NoteStructure = {
+    title: "Knowledge in context", titleAccent: "context",
+    cues: [{ keyword: "Recall", note: "Recall hint" }],
+    sections: [
+      { heading: "Procedure", content: "1. Prepare: Read source.\n2. Review: Verify result.", highlights: [], presentation: "steps" },
+      { heading: "Data", content: "Count: 12\nRate: 90%", highlights: [], presentation: "metrics" },
+      { heading: "Comparison", content: "Draft: Editable text.\nImage: Fixed layout.", highlights: [], presentation: "comparison" },
+      { content: "First complete paragraph.\n\nSecond complete paragraph.", highlights: [], presentation: "columns-2-1" },
+      { content: "Keep this source sentence.", highlights: [], presentation: "quote" },
+      { content: "Plain highlighted text.", highlights: ["highlighted"] },
+    ],
+    summary: "Keep the original conclusion.",
+  };
+  it.each(STYLES)("renders supported roles and keeps original text in %s", layout => {
+    const before = JSON.stringify(semantic);
+    const render = () => renderToStaticMarkup(createElement(LAYOUTS[layout], {
+      note: semantic, labels: labelsFor(semantic), seed: 10, naturalness: 0, doodle: null,
+    }));
+    const html = render();
+    expect(html).toBe(render());
+    expect(JSON.stringify(semantic)).toBe(before);
+    for (const text of ["Read source.", "Verify result.", "12", "90%", "Editable text.", "Fixed layout.", "First complete paragraph.", "Second complete paragraph.", "Keep this source sentence.", "highlighted", "Keep the original conclusion."])
+      expect(html).toContain(text);
+    expect(html).toContain('data-content-id="section:0"');
+    expect(html).toContain('data-editorial-block="steps"');
+    expect(html).toContain('data-editorial-block="metrics"');
+    expect(html).toContain('data-editorial-block="quote"');
+    expect(html.includes('data-editorial-block="comparison"')).toBe(allowsPresentation(layout, "comparison"));
+    expect(html.includes('data-editorial-block="columns"')).toBe(allowsPresentation(layout, "columns-2-1"));
+    if (layout !== "editorial") {
+      expect(html).toContain("data-title-text");
+      expect(html).not.toContain('data-content-id="native:');
+      expect(html).toContain("notebook-module");
+    }
   });
 });

@@ -1,6 +1,10 @@
 import type { CSSProperties } from "react";
 import type { DoodleSpec } from "../../../shared/doodle.ts";
 import type { DiagramBlock } from "../../../shared/diagram.ts";
+import type { NoteStyle } from "../../../shared/options.ts";
+import { allowsPresentation, validTitleAccent } from "../../../shared/editorial-composition.ts";
+import { editorialSectionBlock } from "../../../shared/editorial.ts";
+import { EditorialBlockView } from "../editorial/EditorialDocumentView.tsx";
 import { noteLanguage, NOTE_LABELS, type NoteCue, type NoteSection, type NoteStructure } from "../../../shared/note.ts";
 import { blockJitter, HandContent, HandText } from "./HandText.tsx";
 import { DoodleArt } from "./DoodleArt.tsx";
@@ -36,9 +40,15 @@ export function Underline({ seed, width = 100, className }: { seed: number; widt
 }
 
 export function NoteTitle({ note, seed, naturalness, style }: { note: NoteStructure; seed: number; naturalness: number; style?: CSSProperties }) {
+  const accent = validTitleAccent(note.title, note.titleAccent) ? note.titleAccent : null;
+  const at = accent ? note.title.indexOf(accent) : -1;
   return (
     <h1 className="note-title" data-content-id="title" style={{ ...blockJitter(seed, naturalness, 0.8, 3), ...style }} data-fit>
-      <HandText text={note.title} seed={seed} naturalness={naturalness} />
+      {accent ? <span data-title-text>
+        <HandText text={note.title.slice(0, at)} seed={seed} naturalness={naturalness} />
+        <mark className="title-accent"><HandText text={accent} seed={seed + 1} naturalness={naturalness} /></mark>
+        <HandText text={note.title.slice(at + accent.length)} seed={seed + 2} naturalness={naturalness} />
+      </span> : <HandText text={note.title} seed={seed} naturalness={naturalness} />}
       <Underline seed={seed} width={300} />
     </h1>
   );
@@ -112,6 +122,7 @@ export function headingNumbers(sections: NoteSection[]): Array<number | undefine
 
 export function SectionBlock({
   section,
+  layout,
   index,
   number,
   colorOffset,
@@ -121,6 +132,7 @@ export function SectionBlock({
   diagrams,
 }: {
   section: NoteSection;
+  layout: NoteStyle;
   index: number;
   /** 小标题前的序号；不传则不显示。 */
   number?: number;
@@ -132,6 +144,8 @@ export function SectionBlock({
   diagrams?: DiagramBlock[];
 }) {
   const s = seed + index * 977;
+  const module = allowsPresentation(layout, section.presentation) && section.presentation !== "paragraph"
+    ? editorialSectionBlock(section, index) : null;
   return (
     <section data-content-id={`section:${index}`} className={`note-section ${className ?? ""}`} style={blockJitter(s, naturalness)}>
       {section.heading ? (
@@ -140,7 +154,9 @@ export function SectionBlock({
           <HandText text={section.heading} seed={s + 1} naturalness={naturalness} />
         </h2>
       ) : null}
-      <HandContent text={section.content} highlights={section.highlights} colorOffset={colorOffset} seed={s + 2} naturalness={naturalness} />
+      {module && module.type !== "paragraph" ? <div className="notebook-module" data-semantic-module={section.presentation} data-fit>
+        <EditorialBlockView block={module} seed={s + 2} naturalness={naturalness} embedded />
+      </div> : <HandContent text={section.content} highlights={section.highlights} colorOffset={colorOffset} seed={s + 2} naturalness={naturalness} />}
       {diagrams?.map((block, i) => <DiagramBlockView key={i} block={block} seed={s + i * 271} />)}
     </section>
   );

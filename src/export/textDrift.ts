@@ -120,7 +120,8 @@ function tag(element: HTMLElement, base: number, compensation: number): void {
 type ProbeRow = { size: number; count: number; row: HTMLElement; marker: HTMLElement };
 
 function usesFontRoles(snapshot: HTMLElement): boolean {
-  return snapshot.classList.contains("layout-editorial") || snapshot.dataset.typography === "mixed" || snapshot.dataset.typography === "print";
+  return snapshot.classList.contains("layout-editorial") || snapshot.dataset.typography === "mixed" || snapshot.dataset.typography === "print"
+    || snapshot.querySelector(".notebook-module, [data-title-text]") !== null;
 }
 
 function buildProbe(snapshot: HTMLElement, groups: TextGroup[], sizes: number[], compensation: DriftBySize): { container: HTMLElement; rows: ProbeRow[] } {
@@ -231,7 +232,7 @@ export async function correctTextDrift(snapshot: HTMLElement, fontCss: string): 
     const style = getComputedStyle(group.element);
     const key = [style.fontFamily, style.fontWeight, style.fontStyle, style.fontVariantNumeric,
       style.fontFeatureSettings, style.fontKerning, style.fontVariantLigatures, style.fontVariationSettings,
-      style.fontSynthesis, group.base].join("|");
+      style.fontSynthesis, group.base, group.element.querySelector(".j") !== null].join("|");
     const bucket = roles.get(key) ?? [];
     bucket.push(group);
     roles.set(key, bucket);

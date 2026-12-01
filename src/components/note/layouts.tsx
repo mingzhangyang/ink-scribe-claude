@@ -36,7 +36,7 @@ function HybridCornell({ note, labels, seed, naturalness, decorationNaturalness 
       </aside>
       <main className="note-main" data-fit>
         {note.sections.map((section, i) => (
-          <SectionBlock key={i} section={section} index={i} colorOffset={offsets[i]} number={numbers[i]} seed={seed} naturalness={naturalness} diagrams={note.diagrams?.filter((d) => d.afterSection === i)} />
+          <SectionBlock layout="hybrid-cornell" key={i} section={section} index={i} colorOffset={offsets[i]} number={numbers[i]} seed={seed} naturalness={naturalness} diagrams={note.diagrams?.filter((d) => d.afterSection === i)} />
         ))}
       </main>
       <footer className="note-footer">
@@ -74,7 +74,7 @@ function ClassicCornell({ note, labels, seed, naturalness, decorationNaturalness
       <main className="note-main" data-fit>
         <div className="region-label">{labels.notes}</div>
         {note.sections.map((section, i) => (
-          <SectionBlock key={i} section={section} index={i} colorOffset={offsets[i]} number={numbers[i]} seed={seed} naturalness={naturalness} diagrams={note.diagrams?.filter((d) => d.afterSection === i)} />
+          <SectionBlock layout="classic-cornell" key={i} section={section} index={i} colorOffset={offsets[i]} number={numbers[i]} seed={seed} naturalness={naturalness} diagrams={note.diagrams?.filter((d) => d.afterSection === i)} />
         ))}
       </main>
       <footer className="note-footer" data-fit>
@@ -104,7 +104,7 @@ function FreeJournal({ note, labels, seed, naturalness, decorationNaturalness = 
       <CueList cues={note.cues} seed={seed + 100} naturalness={naturalness} variant="chips" />
       <main className="journal-cards" data-fit>
         {note.sections.map((section, i) => (
-          <SectionBlock
+          <SectionBlock layout="free-journal"
             key={i}
             section={section}
             index={i}
@@ -145,7 +145,7 @@ function Minimal({ note, labels, seed, naturalness, decorationNaturalness = natu
       </header>
       <main className="note-main minimal-main">
         {note.sections.map((section, i) => (
-          <SectionBlock key={i} section={section} index={i} colorOffset={offsets[i]} seed={seed} naturalness={naturalness} diagrams={note.diagrams?.filter((d) => d.afterSection === i)} />
+          <SectionBlock layout="minimal" key={i} section={section} index={i} colorOffset={offsets[i]} seed={seed} naturalness={naturalness} diagrams={note.diagrams?.filter((d) => d.afterSection === i)} />
         ))}
       </main>
       {note.summary ? (

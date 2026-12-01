@@ -290,6 +290,7 @@ export const zh = {
       exportRequest: "下载 Agent 发布 JSON", exportHint: "仅在本地下载，不会上传或发布。Agent 可用 v2 预检与发布接口创建分享链接。",
       invalidRequest: "发布数据未通过校验：",
     },
+    modulePlainFallback: "此版式以普通正文显示该模块，切回兼容版式可恢复原编排。直接修改正文将清除原模块标注。",
     editorialPresentationHint: "直接修改原始正文或重点词将恢复普通段落。可使用“编辑模块”修改结构化字段并保留版式。",
     editorial: {
       modules: (count: number, max: number) => `海报模块（${count}/${max}）`,

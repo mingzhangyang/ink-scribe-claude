@@ -1,6 +1,7 @@
 import { parseContentLines, splitHighlights } from "./content.ts";
 import type { EditorialDocument } from "./editorial.ts";
-import { composeSection, EDITORIAL_ANNOTATION_WARNING, isSectionPresentation, isCardColumns, SECTION_PRESENTATIONS, validTitleAccent, type CardColumns, type SectionPresentation } from "./editorial-composition.ts";
+import { composeSection, EDITORIAL_ANNOTATION_WARNING, isSectionPresentation, isCardColumns, LAYOUT_PRESENTATIONS, SECTION_PRESENTATIONS, validTitleAccent, type CardColumns, type SectionPresentation } from "./editorial-composition.ts";
+import type { NoteStyle } from "./options.ts";
 import { normalizeDoodleSpec, type DoodleSpec, type NormalizeResult } from "./doodle.ts";
 import { validDiagramBlocks, type DiagramBlock } from "./diagram.ts";
 import { cleanText, detectLanguage } from "./text.ts";
@@ -15,7 +16,7 @@ export type NoteSection = {
   heading?: string;
   content: string;
   highlights: string[];
-  /** Optional E3 layout annotation; ordinary notebook layouts ignore it. */
+  /** Optional semantic layout hint; unsupported layouts retain the original prose. */
   presentation?: SectionPresentation;
   /** E4 explicit card grid width; omitted means automatic. */
   cardColumns?: CardColumns;
@@ -253,7 +254,7 @@ export const NOTE_JSON_SCHEMA = {
   required: ["title", "cues", "sections", "summary", "doodlePrompt", "doodleTheme"],
 } as const;
 
-/** Same canonical note fields, with additive editorial hints only in editorial generation. */
+/** Same canonical note fields with the full optional semantic vocabulary. */
 export const EDITORIAL_NOTE_JSON_SCHEMA = {
   ...NOTE_JSON_SCHEMA,
   properties: {
@@ -271,3 +272,26 @@ export const EDITORIAL_NOTE_JSON_SCHEMA = {
     },
   },
 } as const;
+
+/** Optional semantic fields in all generation styles; constrain role enums
+ * to the requested layout. Publication contracts remain unchanged. */
+export function structureSchemaForStyle(style: NoteStyle) {
+  if (style === "editorial") return EDITORIAL_NOTE_JSON_SCHEMA;
+  const schema = EDITORIAL_NOTE_JSON_SCHEMA;
+  return {
+    ...schema,
+    properties: {
+      ...schema.properties,
+      sections: {
+        ...schema.properties.sections,
+        items: {
+          ...schema.properties.sections.items,
+          properties: {
+            ...schema.properties.sections.items.properties,
+            presentation: { type: "string", enum: [...LAYOUT_PRESENTATIONS[style]] },
+          },
+        },
+      },
+    },
+  };
+}

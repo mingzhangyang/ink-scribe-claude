@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../worker/env.ts";
+import { STYLES } from "../shared/options.ts";
+import { LAYOUT_PRESENTATIONS } from "../shared/editorial-composition.ts";
 import { handleApi } from "../worker/router.ts";
 import { resetMemoryRateLimit } from "../worker/rate-limit.ts";
 
@@ -72,7 +74,7 @@ describe("POST /api/structure", () => {
     expect(inputs.messages[1].content).toContain(SECRET_TEXT);
   });
 
-  it("uses an editorial-only schema and returns grounded annotations in one model call", async () => {
+  it("uses the full editorial schema and returns grounded annotations in one model call", async () => {
     const text = "参与者：12\n完成率：90%\n以原文为依据。";
     const editorial = {
       ...goodNote, title: "知识海报", titleAccent: "海报", cues: [],
@@ -149,15 +151,42 @@ describe("POST /api/structure", () => {
     expect(result.body.meta.attempts).toBe(1);
   });
 
-  it("does not enable editorial hints for ordinary notebook requests", async () => {
-    const output = { ...goodNote, titleAccent: "标题", sections: [{ content: "原文段落", highlights: [], presentation: "callout" }] };
-    const env = makeEnv(async () => ({ response: output }));
-    const result = await call(post("/api/structure", { text: SECRET_TEXT, style: "minimal" }), env);
+  it.each(STYLES)("uses the shared semantic schema and grounded hints in %s", async (style) => {
+    const text = "参与者：12\n完成率：90%\n以原文为依据。\n第一段。\n\n第二段。";
+    const sections = [
+      { content: "参与者：12\n完成率：90%", highlights: [], presentation: "metrics" },
+      { content: "以原文为依据。", highlights: [], presentation: "quote" },
+      { content: "第一段。\n\n第二段。", highlights: [], presentation: "columns" },
+    ];
+    const env = makeEnv(async () => ({ response: { ...goodNote, titleAccent: "标题", sections } }));
+    const result = await call(post("/api/structure", { text, style }), env);
     expect(result.response.status).toBe(200);
-    expect(result.body.note.titleAccent).toBeUndefined();
-    expect(result.body.note.sections[0].presentation).toBeUndefined();
+    expect(result.body.note.titleAccent).toBe("标题");
+    expect(result.body.note.sections.map((s: { content: string }) => s.content)).toEqual(sections.map(s => s.content));
+    expect(result.body.note.sections.map((s: { presentation?: string }) => s.presentation)).toEqual([
+      "metrics", "quote", LAYOUT_PRESENTATIONS[style].includes("columns") ? "columns" : undefined,
+    ]);
     const calls = (env.AI.run as unknown as ReturnType<typeof vi.fn>).mock.calls;
-    expect(calls[0][1].response_format.json_schema.properties).not.toHaveProperty("titleAccent");
+    expect(calls).toHaveLength(1);
+    const props = calls[0][1].response_format.json_schema.properties;
+    expect(props).toHaveProperty("titleAccent");
+    expect(props.sections.items.properties.presentation.enum).toEqual([...LAYOUT_PRESENTATIONS[style]]);
+    expect(calls[0][1].messages[0].content).toContain("- metrics：");
+    expect(calls[0][1].messages[0].content.includes("- columns：")).toBe(LAYOUT_PRESENTATIONS[style].includes("columns"));
+  });
+
+  it.each(STYLES.filter(style => style !== "editorial"))("rejects ungrounded metric and quote hints in %s", async (style) => {
+    for (const section of [
+      { content: "参与者：90%\n完成率：12", highlights: [], presentation: "metrics" },
+      { content: "并非原文引语。", highlights: [], presentation: "quote" },
+    ]) {
+      resetMemoryRateLimit();
+      const env = makeEnv(async () => ({ response: { ...goodNote, sections: [section] } }));
+      const result = await call(post("/api/structure", { text: "参与者：12\n完成率：90%\n原文句子。", style }), env);
+      expect(result.response.status).toBe(502);
+      expect(result.body.error.code).toBe("AI_OUTPUT_INVALID");
+      expect((env.AI.run as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
+    }
   });
 
   it("passes the user's text to the model without stripping code or markup", async () => {

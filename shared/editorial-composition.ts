@@ -1,5 +1,6 @@
 import { parseContentLines } from "./content.ts";
 import type { NoteSection, NoteStructure } from "./note.ts";
+import type { NoteStyle } from "./options.ts";
 import { charLength, normalizeLineBreaks } from "./text.ts";
 
 /**
@@ -12,6 +13,32 @@ export const SECTION_PRESENTATIONS = [
   "card-grid", "steps", "metrics", "comparison", "callout", "quote",
 ] as const;
 export type SectionPresentation = (typeof SECTION_PRESENTATIONS)[number];
+
+/** One vocabulary with distinct layout budgets. Shared by generation,
+ * the inspector and the canvas; preserve Cornell's learning structure. */
+const CORNELL_PRESENTATIONS = ["paragraph", "steps", "metrics", "callout", "quote"] as const;
+const JOURNAL_PRESENTATIONS = [...CORNELL_PRESENTATIONS, "card-grid", "comparison"] as const;
+export const LAYOUT_PRESENTATIONS: Record<NoteStyle, readonly SectionPresentation[]> = {
+  "hybrid-cornell": CORNELL_PRESENTATIONS,
+  "classic-cornell": CORNELL_PRESENTATIONS,
+  "free-journal": JOURNAL_PRESENTATIONS,
+  minimal: [...JOURNAL_PRESENTATIONS, "columns", "columns-1-2", "columns-2-1"],
+  editorial: SECTION_PRESENTATIONS,
+};
+export function allowsPresentation(style: NoteStyle, value: unknown): value is SectionPresentation {
+  return isSectionPresentation(value) && LAYOUT_PRESENTATIONS[style].includes(value);
+}
+
+/** Out-of-budget generated hints degrade to prose without rewriting content.
+ * Saved hints are never mutated when switching layouts. */
+export function restrictGeneratedPresentation(note: NoteStructure, style: NoteStyle): NoteStructure {
+  const sections = note.sections.map(section => {
+    if (section.presentation === undefined || allowsPresentation(style, section.presentation)) return section;
+    const { presentation: _presentation, cardColumns: _columns, ...plain } = section;
+    return plain;
+  });
+  return sections.every((section, i) => section === note.sections[i]) ? note : { ...note, sections };
+}
 export type CardColumns = 2 | 3 | 4;
 export function isCardColumns(value: unknown): value is CardColumns { return value === 2 || value === 3 || value === 4; }
 export const EDITORIAL_ANNOTATION_WARNING = "EDITORIAL_PRESENTATION_INVALID";
@@ -154,7 +181,7 @@ export function editorialSourceIssues(note: NoteStructure, source: string): stri
   return errors;
 }
 
-/** Non-editorial generation must not inherit layout directives from model output. */
+/** Explicit plain-note projection for callers that do not want layout hints. */
 export function stripEditorialAnnotations(note: NoteStructure): NoteStructure {
   const { titleAccent: _accent, ...base } = note;
   return { ...base, sections: note.sections.map(({ presentation: _presentation, cardColumns: _columns, ...section }) => section) };
