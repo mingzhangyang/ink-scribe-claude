@@ -1,3 +1,4 @@
+import { openEditorTab } from "./editor-navigation.mjs";
 import fs from "node:fs";
 
 const diagrams = [
@@ -55,7 +56,7 @@ export async function verifyDiagramD3({ newPage, check, url, outputDir }) {
     try {
       await page.goto(url, { waitUntil: "networkidle" });
       await page.locator('.note-page[data-render-status="ready"]').waitFor({ timeout: 30000 });
-      await page.getByRole("tab", { name: zh ? "内容" : "Content", exact: true }).click();
+      await openEditorTab(page, "content");
       const first = page.locator(".section-editor").first();
       const quick = page.locator("#diagram-quick-insert");
       await quick.locator(".diagram-quick-trigger").click();
@@ -82,6 +83,7 @@ export async function verifyDiagramD3({ newPage, check, url, outputDir }) {
       check("D3-" + width + "-redo", "Redo reapplies the geometric change",
         (await page.locator(".note-page .diagram-art").first().innerHTML()) === changed);
 
+      await target.scrollIntoViewIfNeeded();
       const hot = await target.boundingBox();
       if (!hot) throw Error("D3 shape target has no bounding box");
       await page.mouse.move(hot.x + hot.width / 2, hot.y + hot.height / 2);
@@ -125,6 +127,8 @@ export async function verifyDiagramD3({ newPage, check, url, outputDir }) {
       const arcHit = stage.locator("[data-arc-hit-target]").last();
       const arcTarget = first.locator(".diagram-shape-target").last();
       const targetBeforeTap = await arcTarget.getAttribute("aria-label");
+      await stage.scrollIntoViewIfNeeded();
+      await arcHit.scrollIntoViewIfNeeded();
       const hitGeometry = await arcHit.evaluate((node) => {
         const svg = node.ownerSVGElement;
         const rect = svg.getBoundingClientRect();
@@ -142,7 +146,7 @@ export async function verifyDiagramD3({ newPage, check, url, outputDir }) {
       check("D3-" + width + "-arc-hit", "Only visible arc strokes are touch-selectable",
         hitGeometry.visible && !hitGeometry.omitted, JSON.stringify(hitGeometry));
       // A real tap on the invisible region must not select the arc.
-      await first.locator(".diagram-shape-target").first().focus();
+      await first.locator(".diagram-shape-target").first().evaluate(node => node.focus({ preventScroll: true }));
       await page.mouse.click(...hitGeometry.omittedPoint);
       check("D3-" + width + "-arc-omitted-tap", "A tap on the omitted arc does not select it",
         !(await arcTarget.getAttribute("class") ?? "").includes("is-selected"),

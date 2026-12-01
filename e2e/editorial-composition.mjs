@@ -227,7 +227,7 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     check("E6-B-ratio", "双栏比例调整保留子模块", await columns.locator(".editorial-ratio-equal").count() === 1 && await columns.locator("[data-editorial-id]").count() >= 2);
     const viewport = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("tab", { name: "样式" }).click();
+    if (await page.locator("#mobile-tab-style").getAttribute("aria-expanded") !== "true") await page.locator("#mobile-tab-style").click();
     await extra.click();
     check("E6-B-mobile", "窄屏画布选择与编辑控件不横向溢出", await picker.inputValue() === id &&
       await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1) &&
@@ -259,7 +259,7 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     }
     const u4Viewport = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
-    await styleTab.click();
+    if (await page.locator("#mobile-tab-style").getAttribute("aria-expanded") !== "true") await page.locator("#mobile-tab-style").click();
     await waitForNoteReady(page);
     await canvas.screenshot({ path: outputDir + "/u4-native-minimal-mobile.png" });
     await extra.click();

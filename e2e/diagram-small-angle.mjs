@@ -1,3 +1,4 @@
+import { openEditorTab } from "./editor-navigation.mjs";
 /** Local-only browser regression for the small-angle force display. */
 /** Parse the full SVG shaft (even with hand-drawn jitter), excluding arrowhead subpaths. */
 export function parseArrowShaftPath(d) {
@@ -18,7 +19,7 @@ export async function verifyDiagramSmallAngles({ newPage, check, url, outputDir 
     try {
       await page.goto(url, { waitUntil: "networkidle" });
       await page.locator('.note-page[data-render-status="ready"]').waitFor({ timeout: 30000 });
-      await page.getByRole("tab", { name: zh ? "内容" : "Content", exact: true }).click();
+      await openEditorTab(page, "content");
       const quick = page.locator("#diagram-quick-insert");
       await quick.locator(".diagram-quick-trigger").click();
       await quick.getByRole("button", { name: zh ? "插入斜面受力" : "Insert Inclined plane" }).click();
