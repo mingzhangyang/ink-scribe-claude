@@ -192,6 +192,11 @@ export const zh = {
 
   style: {
     layout: "版式",
+    editorialTheme: "杂志主题",
+    editorialThemes: { classic: "复古杂志", custom: "自定义纸墨" },
+    editorialThemeHint: "复古主题采用暖白、深墨、陶橙和雾蓝；自定义保留原有纸墨选择。",
+    editorialTypography: "印刷字体：Noto Serif SC（宋体标题、正文）与 Noto Sans SC（黑体眉题、标签）；切回手写版式可继续使用原来的字体。",
+    editorialDecorationVariation: "插图与装饰手写感",
     paper: "纸张",
     pageSize: "页面尺寸",
     overflow: "内容过长时",

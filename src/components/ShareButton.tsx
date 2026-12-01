@@ -1,6 +1,6 @@
 import { captureCreationOutcome } from "../analytics/creation.ts";
 import { useRef, useState, type RefObject } from "react";
-import { byId, PAPERS, usedFamilies } from "../config/appearance.ts";
+import { resolveCanvasAppearance } from "../../shared/editorial-theme.ts";
 import { downloadBlob, fileNameFor, renderNoteBlob } from "../export/exportImage.ts";
 import { useT } from "../i18n/index.ts";
 import { useNoteStore } from "../state/store.ts";
@@ -76,8 +76,7 @@ export function ShareButton({ pageRef, fit, onToast }: {
       const { blob } = await renderNoteBlob(node, {
         format: "png",
         scale: 2,
-        families: usedFamilies(settings.zhFont, settings.enFont),
-        background: byId(PAPERS, settings.paper).base,
+        ...resolveCanvasAppearance(settings),
       });
       if (hasPending()) throw new Error("Unapplied diagram");
       const file = new File([blob], fileNameFor(note!.title, "png"), { type: "image/png" });

@@ -217,10 +217,39 @@ const editorial = await page.locator(".note-page").evaluate((el) => ({
 }));
 check("F-editorial", "杂志海报使用独立模块渲染", editorial.layout.includes("layout-editorial") &&
   editorial.hero === 1 && editorial.cards === 1 && editorial.paragraphs > 0, JSON.stringify(editorial));
+const printAppearance = await page.locator(".note-page").evaluate((el) => {
+  const title = el.querySelector(".editorial-title");
+  return {
+    theme: el.dataset.editorialTheme,
+    background: getComputedStyle(el).backgroundColor,
+    ink: getComputedStyle(el).color,
+    image: getComputedStyle(el).backgroundImage,
+    family: getComputedStyle(title).fontFamily,
+    weight: getComputedStyle(title).fontWeight,
+    fonts: [...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family),
+  };
+});
+check("F-editorial-print", "复古杂志暖白底、真粗宋体与本地黑体已加载",
+  printAppearance.theme === "classic" && printAppearance.background === "rgb(250, 247, 239)" &&
+  printAppearance.ink === "rgb(40, 34, 27)" && printAppearance.image === "none" &&
+  printAppearance.family.includes("Noto Serif SC Variable") && printAppearance.weight === "800" &&
+  printAppearance.fonts.some((font) => font.includes("Noto Serif SC Variable")) &&
+  printAppearance.fonts.some((font) => font.includes("Noto Sans SC Variable")), JSON.stringify(printAppearance));
+await page.getByLabel("杂志主题", { exact: true }).selectOption("custom");
+await waitForNoteReady(page);
+const customAppearance = await page.locator(".note-page").evaluate((el) => ({
+  theme: el.dataset.editorialTheme, classes: el.className, ink: el.style.getPropertyValue("--ink"),
+}));
+check("F-editorial-custom", "自定义纸墨保留切换前的纸张及墨水",
+  customAppearance.theme === "custom" && customAppearance.classes.includes("paper-kraft") &&
+  customAppearance.ink === "#451A03", JSON.stringify(customAppearance));
+await page.getByLabel("杂志主题", { exact: true }).selectOption("classic");
+await waitForNoteReady(page);
 await page.getByRole("radio", { name: /经典康奈尔/ }).click();
 await waitForNoteReady(page);
 check("F-editorial-back", "切回旧版式保持原始笔记", await page.locator(".layout-classic-cornell .note-title").count() === 1 &&
-  await page.locator(".editorial-document").count() === 0);
+  await page.locator(".editorial-document").count() === 0 &&
+  await page.locator(".note-page").evaluate((el) => el.classList.contains("paper-kraft") && el.style.getPropertyValue("--ink") === "#451A03"));
 // Verify exactly two rows of four swatches across desktop, narrow sidebar and phone.
 const paperGridAtWidths = [];
 for (const width of [1600, 1024, 375]) {

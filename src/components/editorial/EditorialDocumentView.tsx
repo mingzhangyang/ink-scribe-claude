@@ -73,7 +73,7 @@ export function EditorialDocumentView({ document, seed, footer }: {
           </div></>;
         break;
       case "steps":
-        content = <ol className={"editorial-grid editorial-grid-" + Math.min(4, block.items.length)}>
+        content = <ol className={"editorial-steps editorial-grid editorial-grid-" + Math.min(4, block.items.length)}>
           {block.items.map((card, i) => <li key={i}><Card card={card} number={i + 1} /></li>)}
         </ol>;
         break;

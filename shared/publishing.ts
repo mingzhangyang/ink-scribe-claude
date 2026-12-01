@@ -1,5 +1,6 @@
 import { ACCENTS, EN_FONTS, INKS, PAGE_SIZES, PAPERS, ZH_FONTS } from "./appearance.ts";
 import { parseContentLines, splitHighlights } from "./content.ts";
+import { DEFAULT_EDITORIAL_THEME, EDITORIAL_THEMES } from "./editorial-theme.ts";
 import { DOODLE_FILLS, DOODLE_LIMITS, DOODLE_STROKES, type DoodleSpec } from "./doodle.ts";
 import { DIAGRAM_LIMITS, SHORT_FORCE_CALLOUT, matchesNumberIncrement, validDiagramPrimitive, type DiagramBlock } from "./diagram.ts";
 import { NOTE_LIMITS, type NoteStructure } from "./note.ts";
@@ -162,6 +163,7 @@ const noteSchema = object({
 }, ["title", "cues", "sections", "summary"]);
 
 const appearanceProperties: Record<string, Schema> = {
+  editorialTheme: { ...choices(EDITORIAL_THEMES), default: DEFAULT_EDITORIAL_THEME, description: "Editorial only: classic uses a warm magazine palette; custom uses paper and ink. Both use print fonts." },
   layout: choices(STYLES), paper: choices(ids(PAPERS)), zhFont: choices(ids(ZH_FONTS)), enFont: choices(ids(EN_FONTS)),
   ink: choices(ids(INKS)), accent: choices(ids(ACCENTS)), pageSize: choices(ids(PAGE_SIZES)),
   multiHighlight: { type: "boolean",
@@ -408,7 +410,10 @@ export function validatePublishRequest(input: unknown): ValidationResult<Publish
 
 /** New published snapshots are validated without any lossy AI-output normalization. */
 export function validatePublishedContent(input: unknown): ValidationResult<PublishedContent> {
-  return validate<PublishedContent>(publishedContentSchema, input, "", (value, issues) => {
+  // Older v1 snapshots lack this additive preference. Default only the new field.
+  const compatible = isRecord(input) && isRecord(input.settings) && !Object.hasOwn(input.settings, "editorialTheme")
+    ? { ...input, settings: { ...input.settings, editorialTheme: DEFAULT_EDITORIAL_THEME } } : input;
+  return validate<PublishedContent>(publishedContentSchema, compatible, "", (value, issues) => {
     checkNote(value.note, "note", issues);
     checkStickers(value.stickers, "stickers", issues);
   });

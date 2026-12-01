@@ -1,6 +1,6 @@
 import { captureCreationOutcome } from "../analytics/creation.ts";
 import { useState, type RefObject } from "react";
-import { byId, PAPERS, usedFamilies } from "../config/appearance.ts";
+import { resolveCanvasAppearance } from "../../shared/editorial-theme.ts";
 import {
   clipboardSupport,
   copyToClipboard,
@@ -54,8 +54,7 @@ export function ExportPanel({ pageRef, fit }: { pageRef: RefObject<HTMLDivElemen
     const result = await renderNoteBlob(node, {
       format: fmt,
       scale,
-      families: usedFamilies(settings.zhFont, settings.enFont),
-      background: byId(PAPERS, settings.paper).base,
+      ...resolveCanvasAppearance(settings),
     });
     ensureApplied();
     return result;

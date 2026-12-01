@@ -472,6 +472,11 @@ export const en: Messages = {
 
   style: {
     layout: "Layout",
+    editorialTheme: "Editorial theme",
+    editorialThemes: { classic: "Vintage magazine", custom: "Custom paper and ink" },
+    editorialThemeHint: "Vintage uses warm ivory, dark ink, terracotta and muted blue; custom keeps your paper and ink choices.",
+    editorialTypography: "Print fonts: Noto Serif SC for titles and body, Noto Sans SC for labels. Your handwriting fonts are retained for notebook layouts.",
+    editorialDecorationVariation: "Illustration and decoration variation",
     paper: "Paper",
     pageSize: "Page size",
     overflow: "When content is too long",

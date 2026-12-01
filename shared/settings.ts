@@ -1,4 +1,5 @@
 import { isOneOf, STYLES, type NoteStyle } from "./options.ts";
+import { DEFAULT_EDITORIAL_THEME, EDITORIAL_THEMES, type EditorialThemeId } from "./editorial-theme.ts";
 import { DOODLE_THEMES, type DoodleTheme } from "./themes.ts";
 import {
   ACCENTS,
@@ -20,6 +21,7 @@ export const OVERFLOW_POLICIES = ["expand", "error"] as const;
 
 export type Settings = {
   layout: NoteStyle;
+  editorialTheme: EditorialThemeId;
   paper: PaperId;
   zhFont: ZhFontId;
   enFont: EnFontId;
@@ -42,6 +44,7 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   layout: "hybrid-cornell",
+  editorialTheme: DEFAULT_EDITORIAL_THEME,
   paper: "grid",
   zhFont: "lxgw",
   enFont: "kalam",
@@ -78,6 +81,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   const d = DEFAULT_SETTINGS;
   return {
     layout: pick(STYLES, r.layout, d.layout),
+    editorialTheme: pick(EDITORIAL_THEMES, r.editorialTheme, d.editorialTheme),
     paper: pick(ids(PAPERS), r.paper, d.paper),
     zhFont: pick(ids(ZH_FONTS), r.zhFont, d.zhFont),
     enFont: pick(ids(EN_FONTS), r.enFont, d.enFont),

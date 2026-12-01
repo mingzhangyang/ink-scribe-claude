@@ -4,7 +4,8 @@ import type { DoodleSpec } from "../../../shared/doodle.ts";
 import type { DiagramBlock } from "../../../shared/diagram.ts";
 import type { NoteStructure } from "../../../shared/note.ts";
 import { TEMPLATE_DEFAULT_THEME } from "../../../shared/themes.ts";
-import { ACCENTS, byId, fontStack, highlightColors, INKS, PAGE_SIZES, PAGE_WIDTH, PAPERS } from "../../config/appearance.ts";
+import { ACCENTS, byId, highlightColors, PAGE_SIZES, PAGE_WIDTH } from "../../config/appearance.ts";
+import { resolveCanvasAppearance } from "../../../shared/editorial-theme.ts";
 import { builtinDoodle } from "../../doodles/library.ts";
 import type { Settings } from "../../state/store.ts";
 import { StickerLayer } from "../../stickers/StickerLayer.tsx";
@@ -63,7 +64,7 @@ export const NotePage = forwardRef<HTMLDivElement, Props>(function NotePage(
     if (interactive) recordLayout(note, fit.status);
   }, [fit, onFitChange, interactive, note]);
   const height = pageHeightFor(settings);
-  const paper = byId(PAPERS, settings.paper);
+  const canvas = resolveCanvasAppearance(settings);
   const labels = useMemo(() => labelsFor(note), [note]);
   const doodle = useMemo(() => resolveDoodle(note, settings, aiDoodle), [note, settings, aiDoodle]);
   const Layout = LAYOUTS[settings.layout];
@@ -92,14 +93,14 @@ export const NotePage = forwardRef<HTMLDivElement, Props>(function NotePage(
     width: PAGE_WIDTH,
     height: height ?? undefined,
     minHeight,
-    "--paper": paper.base,
-    "--paper-line": paper.lineColor,
-    "--ink": byId(INKS, settings.ink).color,
+    "--paper": canvas.background,
+    "--paper-line": canvas.paperLine,
+    "--ink": canvas.ink,
     "--accent": byId(ACCENTS, settings.accent).color,
     ...(settings.multiHighlight
       ? Object.fromEntries(highlightColors(settings.accent, true, ACCENTS.length).map((color, i) => [`--hl-${i}`, color]))
       : {}),
-    "--hand-font": fontStack(settings.zhFont, settings.enFont),
+    "--hand-font": canvas.fontStack,
     "--fs": `${settings.fontSize}px`,
     "--lh": settings.lineHeight,
     "--ls": `${settings.letterSpacing}em`,
@@ -116,8 +117,9 @@ export const NotePage = forwardRef<HTMLDivElement, Props>(function NotePage(
       data-render-status={fit.status}
       data-diagrams-unapplied={pendingDiagramBlocks?.length ? "true" : undefined}
       data-page-size={settings.pageSize}
+      data-editorial-theme={canvas.editorialTheme}
       data-render-expanded={fit.expanded}
-      className={`note-page paper-${paper.id} layout-${settings.layout}${height ? "" : " is-long"}`}
+      className={`note-page paper-${canvas.paperId} layout-${settings.layout}${height ? "" : " is-long"}`}
       style={style}
       onPointerDown={(event) => {
         if (interactive && !(event.target as HTMLElement).closest(".sticker")) onSelectSticker(null);

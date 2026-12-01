@@ -6,7 +6,8 @@ import { confirmAction } from "../components/ConfirmDialog.tsx";
 import { NotePage } from "../components/note/NotePage.tsx";
 import { NoteFitNotice, NoteFitStatus } from "../components/note/NoteFitStatus.tsx";
 import type { NoteFitState } from "../components/note/useNoteFit.ts";
-import { byId, PAGE_WIDTH, PAPERS, usedFamilies } from "../config/appearance.ts";
+import { PAGE_WIDTH } from "../config/appearance.ts";
+import { resolveCanvasAppearance } from "../../shared/editorial-theme.ts";
 import { downloadBlob, fileNameFor, renderNoteBlob } from "../export/exportImage.ts";
 import { errorMessage, useT } from "../i18n/index.ts";
 import { checkLibraryLink, hasUnsavedWork } from "../library/controller.ts";
@@ -120,8 +121,7 @@ export function NoteViewPage({ id, onToast }: { id: string; onToast: (message: s
       const { blob } = await renderNoteBlob(pageRef.current, {
         format: "png",
         scale: 2,
-        families: usedFamilies(data.settings.zhFont, data.settings.enFont),
-        background: byId(PAPERS, data.settings.paper).base,
+        ...resolveCanvasAppearance(data.settings),
       });
       downloadBlob(blob, fileNameFor(data.note.title, "png"));
     } catch {

@@ -36,6 +36,25 @@ function fontDocument(rules: FontRule[], faces: ReturnType<FontRule["face"]>[]) 
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe("editorial variable font loading", () => {
+  it("waits for every print weight and rejects missing print faces", async () => {
+    const family = "Noto Serif SC Variable";
+    const rule = new FontRule(family, 'url("serif.woff2")', { "font-weight": "200 900" });
+    const face = rule.face("loaded");
+    const { fonts } = fontDocument([rule], [face]);
+    fonts.load.mockResolvedValue([face]);
+    await ensureFontsLoaded([family], "标题 Title");
+    expect(fonts.load.mock.calls).toEqual([
+      ['20px "Noto Serif SC Variable"', "标题 Title"],
+      ['600 20px "Noto Serif SC Variable"', "标题 Title"],
+      ['700 20px "Noto Serif SC Variable"', "标题 Title"],
+      ['800 20px "Noto Serif SC Variable"', "标题 Title"],
+    ]);
+    fonts.load.mockResolvedValue([]);
+    await expect(ensureFontsLoaded([family], "标题")).rejects.toThrow("Missing print font");
+  });
+});
+
 describe("retrying downloaded font faces", () => {
   it("resets only failed faces for the current family and note characters", async () => {
     const failed = new FontRule("Handwriting", 'url("latin.woff2")', { "unicode-range": "U+0-FF" });
