@@ -169,7 +169,7 @@ export function EditorPage({ config, headerActions, onToast }: {
         </div>
         <CreationGuide fit={fit} onCompose={openInput} onExport={() => {
           openTab("export");
-          requestAnimationFrame(() => document.getElementById("tab-export")?.focus());
+          requestAnimationFrame(() => document.getElementById(window.matchMedia("(max-width: 900px)").matches ? "mobile-tab-export" : "tab-export")?.focus());
         }} />
         <DraftBar />
         <LibraryBar />
@@ -189,7 +189,7 @@ export function EditorPage({ config, headerActions, onToast }: {
             </button>
           ))}
         </div>
-        <div ref={panelRef} role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        <div ref={panelRef} role="tabpanel" id={`tabpanel-${tab}`} aria-label={t.editor.tabs[tab]}>
           {tab === "style" ? <StylePanel doodleEnabled={config.doodleEnabled} onRequestAiDoodle={() => void requestMainDoodle()} /> : null}
           {tab === "stickers" ? <StickerPanel doodleEnabled={config.doodleEnabled} /> : null}
           {tab === "content" ? <ContentEditor key={noteSerial} selectedId={selectedId} onSelect={selectContent} /> : null}
@@ -202,7 +202,7 @@ export function EditorPage({ config, headerActions, onToast }: {
           <span>{t.input.open}</span>
         </button>
         {TABS.map(id => (
-          <button key={id} type="button" aria-controls="editor-tools" aria-expanded={panelOpen && tab === id}
+          <button key={id} id={`mobile-tab-${id}`} type="button" aria-controls="editor-tools" aria-expanded={panelOpen && tab === id}
             className={panelOpen && tab === id ? "is-active" : ""}
             onClick={() => panelOpen && tab === id ? setPanelOpen(false) : openTab(id)}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
