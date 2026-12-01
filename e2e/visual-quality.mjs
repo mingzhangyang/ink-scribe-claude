@@ -11,8 +11,8 @@ const engines = [
   ["webkit", webkit, process.env.PLAYWRIGHT_WEBKIT_PATH],
 ];
 const languages = [
-  { locale: "zh-CN", tab: "导出", download: "下载图片" },
-  { locale: "en-US", tab: "Export", download: "Download image" },
+  { locale: "zh-CN", download: "下载图片" },
+  { locale: "en-US", download: "Download image" },
 ];
 if (output) await mkdir(output, { recursive: true });
 let failures = 0;
@@ -33,13 +33,15 @@ for (const [name, engine, executablePath] of engines) {
         await page.goto(url, { waitUntil: "networkidle", timeout: 60_000 });
         await page.locator('.note-page[data-render-status="ready"]').waitFor({ timeout: 60_000 });
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-        await page.getByRole("tab", { name: language.tab, exact: true }).click();
+        await page.locator("#mobile-tab-export").click();
         await page.getByRole("radio", { name: "1x", exact: true }).click();
         const [download] = await Promise.all([
           page.waitForEvent("download", { timeout: 90_000 }),
           page.getByRole("button", { name: language.download, exact: true }).click(),
         ]);
         const exported = await readFile(await download.path());
+        await page.locator("#mobile-tab-export").click();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const preview = await page.locator(".note-page").screenshot({ animations: "disabled" });
         if (output) {
           const prefix = `${output}/${name}-${language.locale}`;

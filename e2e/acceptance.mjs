@@ -2,6 +2,7 @@
 // 由 e2e/run.mjs 启动 mock 构建的预览服务后调用；也可对已运行的服务直接执行：
 //   E2E_BASE_URL=http://127.0.0.1:4173/ node e2e/acceptance.mjs
 import { verifyCreation } from "./creation.mjs";
+import { verifyMobileEditor } from "./mobile-editor.mjs";
 import { verifyDiagramEditor } from "./diagram-editor.mjs";
 import { verifyDiagramD3 } from "./diagram-primitive.mjs";
 import { verifyDiagramSmallAngles } from "./diagram-small-angle.mjs";
@@ -197,9 +198,14 @@ function inspectNoteLayout(el, expected = []) {
       requestAnimationFrame(function sample() {
         const frame = document.querySelector('.page-frame');
         const viewport = document.querySelector('.viewport');
-        if (frame && viewport) {
+        if (frame && viewport && getComputedStyle(frame).visibility === 'visible') {
           const rect = frame.getBoundingClientRect();
-          window.__initialCanvas = { width: rect.width, height: rect.height, viewport: viewport.clientWidth };
+          const css = getComputedStyle(viewport);
+          window.__initialCanvas = {
+            width: rect.width, height: rect.height,
+            availableWidth: viewport.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
+            availableHeight: viewport.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
+          };
         } else requestAnimationFrame(sample);
       });
     `);
@@ -211,7 +217,8 @@ function inspectNoteLayout(el, expected = []) {
     await context.close();
   }
   check("Q3-mobile-first-frame", "手机首次绘制画布时即适合屏幕并保持纸张比例",
-    initial.every(item => item.width <= item.viewport + 1 && Math.abs(item.height / item.width - (item.pageSize === "a4" ? 1188 / 840 : 1)) < 0.01), JSON.stringify(initial));
+    initial.every(item => item.width <= item.availableWidth + 1 && item.height <= item.availableHeight + 1 &&
+      Math.abs(item.height / item.width - (item.pageSize === "a4" ? 1188 / 840 : 1)) < 0.01), JSON.stringify(initial));
 }
 
 // An interrupted optional chunk must not take the canvas or other tools down.
@@ -449,7 +456,7 @@ if (await u2Copy.isEnabled()) {
 }
 const u2Viewport = page.viewportSize();
 await page.setViewportSize({ width: 390, height: 844 });
-await styleTab.click();
+if (await page.locator("#mobile-tab-style").getAttribute("aria-expanded") !== "true") await page.locator("#mobile-tab-style").click();
 await waitForNoteReady(page);
 await page.locator('.note-page [data-content-id="section:0"] .hand-content').first().click();
 check("U2-mobile", "手机点选打开内容面板且不强制弹出键盘", await locateContent.inputValue() === "section:0" &&
@@ -460,12 +467,17 @@ for (const width of [320, 390]) {
   mobileFocus.push(await u2TitleInput.evaluate(async (input, width) => {
     input.scrollIntoView({ block: "end", behavior: "instant" });
     await new Promise(resolve => requestAnimationFrame(resolve));
-    const button = document.querySelector(".input-trigger").getBoundingClientRect();
+    const toolbar = document.querySelector(".mobile-editor-toolbar").getBoundingClientRect();
+    const panel = document.querySelector(".side-panel").getBoundingClientRect();
+    const heading = document.querySelector(".mobile-panel-heading").getBoundingClientRect();
     const target = input.getBoundingClientRect();
-    return { width, targetBottom: target.bottom, buttonTop: button.top, overflow: document.documentElement.scrollWidth - innerWidth };
+    return { width, targetTop: target.top, targetBottom: target.bottom, headingBottom: heading.bottom,
+      panelBottom: panel.bottom, toolbarTop: toolbar.top, overflow: document.documentElement.scrollWidth - innerWidth };
   }, width));
 }
-check("U2-mobile-focus", "手机滚动定位输入框时不被底部撰写按钮遮挡", mobileFocus.every(item => item.overflow <= 0 && item.targetBottom <= item.buttonTop + 1), JSON.stringify(mobileFocus));
+check("U2-mobile-focus", "手机滚动定位输入框时避开面板标题和底部工具栏", mobileFocus.every(item =>
+  item.overflow <= 0 && item.targetTop >= item.headingBottom - 1 && item.targetBottom <= item.panelBottom + 1 &&
+  item.panelBottom <= item.toolbarTop + 1), JSON.stringify(mobileFocus));
 if (u2Viewport) await page.setViewportSize(u2Viewport);
 await styleTab.click();
 await waitForNoteReady(page);
@@ -473,6 +485,7 @@ await waitForNoteReady(page);
 const paperGridAtWidths = [];
 for (const width of [1600, 1024, 375]) {
   await page.setViewportSize({ width, height: width === 375 ? 812 : 1000 });
+  if (width === 375 && await page.locator("#mobile-tab-style").getAttribute("aria-expanded") !== "true") await page.locator("#mobile-tab-style").click();
   paperGridAtWidths.push(await page.locator(".paper-swatch-grid").evaluate((grid) => {
     const rects = [...grid.children].map((child) => child.getBoundingClientRect());
     const tops = [...new Set(rects.map((r) => Math.round(r.top)))];
@@ -1976,9 +1989,9 @@ for (const [id, locale] of [["Q1", "zh-CN"], ["Q2", "en-US"]]) {
   const viewport = { width: 390, height: 844 };
   const { page, context } = await newPage({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.goto(URL, { waitUntil: "networkidle" });
-  const trigger = await page.locator(".input-trigger").boundingBox();
+  const trigger = await page.locator("#mobile-compose").boundingBox();
   check("IS9", "移动端“撰写”按钮固定在屏幕底部", trigger && viewport.height - (trigger.y + trigger.height) <= 24 && trigger.y > viewport.height / 2, JSON.stringify(trigger));
-  await page.locator(".input-trigger").tap();
+  await page.locator("#mobile-compose").tap();
   await page.locator(".input-sheet").waitFor({ state: "visible" });
   await page.waitForTimeout(400);
   const sheetBox = await page.locator(".input-sheet").boundingBox();
@@ -2012,7 +2025,7 @@ for (const [id, locale] of [["Q1", "zh-CN"], ["Q2", "en-US"]]) {
   const { page, context } = await newPage({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.goto(URL, { waitUntil: "networkidle" });
   const sheet = page.locator(".input-sheet");
-  await page.locator(".input-trigger").tap();
+  await page.locator("#mobile-compose").tap();
   await sheet.waitFor({ state: "visible" });
   await page.waitForTimeout(400);
   // 自动化浏览器不会弹出软键盘：把 visualViewport 缩小 300px 来模拟
@@ -2091,7 +2104,7 @@ for (const [id, locale] of [["Q1", "zh-CN"], ["Q2", "en-US"]]) {
   check("IS16", "下拉超过四分之一高度关闭抽屉", dismissed && await sheet.evaluate((dialog) => dialog.style.transform) === "" && page.errors.length === 0, page.errors.join("; "));
 
   // IS25：背景遮罩的动画结束事件不应抢在底部抽屉的退场动画之前关闭 dialog
-  await page.locator(".input-trigger").tap();
+  await page.locator("#mobile-compose").tap();
   await sheet.waitFor({ state: "visible" });
   const backdropIgnored = await sheet.evaluate(async (dialog) => {
     const closingStarted = new Promise((resolve) => {
@@ -2191,25 +2204,25 @@ for (const [id, locale] of [["Q1", "zh-CN"], ["Q2", "en-US"]]) {
   const viewport = { width: 390, height: 844 };
   const { page, context } = await newPage({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.goto(URL, { waitUntil: "networkidle" });
-  await page.getByRole("tab", { name: "样式" }).click();
+  await page.locator("#mobile-tab-style").click();
   await page.locator(".field").filter({ hasText: "页面尺寸" }).locator("select").selectOption("long");
-  // 放大到 160%，让画布远高于屏幕，再滚到页面底部
+  // 放大到 160%，让画布远高于屏幕，再滚到画布底部
   for (let i = 0; i < 14; i++) await page.getByRole("button", { name: "放大" }).click();
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.locator(".viewport").evaluate(el => { el.scrollTop = el.scrollHeight; });
   await page.route("**/api/structure", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.continue().catch(() => {});
   });
-  await page.locator(".input-trigger").tap();
+  await page.locator("#mobile-compose").tap();
   await page.selectOption(".sample-picker select", "zh-reading");
   await page.getByRole("button", { name: /转化为手写笔记/ }).tap();
   await page.locator(".input-sheet").waitFor({ state: "hidden" });
   const card = await page.locator(".loading-card").boundingBox();
-  const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+  const scrollable = await page.locator(".viewport").evaluate(el => el.scrollHeight > el.clientHeight * 2);
   const inView = card && card.y >= 0 && card.y + card.height <= viewport.height;
   await page.locator(".loading-card").getByRole("button", { name: "取消生成" }).tap();
   await page.waitForSelector(".loading-overlay", { state: "detached" });
-  check("IS22", "窄屏长笔记生成时，加载提示与取消按钮在屏幕内", inView && pageHeight > viewport.height * 3 && page.errors.length === 0, JSON.stringify({ card, pageHeight, errors: page.errors }));
+  check("IS22", "窄屏长笔记生成时，加载提示与取消按钮在屏幕内", inView && scrollable && page.errors.length === 0, JSON.stringify({ card, scrollable, errors: page.errors }));
   await page.unroute("**/api/structure");
   await context.close();
 }
@@ -2777,6 +2790,7 @@ for (const [id, locale] of [["Q1", "zh-CN"], ["Q2", "en-US"]]) {
   await context.close();
 }
 
+await verifyMobileEditor({ newPage, check, url: URL });
 await verifyCreation({ newPage, check, url: URL, outputDir: SP });
 await verifyDiagramEditor({ newPage, check, url: URL, outputDir: SP });
 await verifyDiagramD3({ newPage, check, url: URL, outputDir: SP });

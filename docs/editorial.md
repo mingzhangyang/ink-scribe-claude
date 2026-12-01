@@ -11,21 +11,32 @@ layout remain unchanged.
 `editorial`, schemaVersion 1). Its version is not the publishing API version.
 A document has a content language and ordered blocks; each block has a unique
 stable ID. The first and only hero contains title runs (ink/accent),
-optional eyebrow, subtitle and date. Other module types:
+optional eyebrow, subtitle and date. Native module types:
 
-| Type | Content |
-| --- | --- |
-| section-header | heading, optional number/eyebrow |
-| paragraph | text and optional existing-style highlights |
-| columns | two columns, equal or 1:2/2:1, containing leaf blocks |
-| card-grid | 2–4 columns, up to eight cards |
-| steps | numbered cards, wrapping to additional rows |
-| metrics | one to four display values and labels; no calculation |
-| comparison | exactly two cards |
-| callout | text, optional title and neutral/accent/contrast tone |
-| quote | text and optional attribution |
-| diagram | existing validated diagram specification |
-| divider | rule between modules |
+| Type | Block-level `title` | Content |
+| --- | --- | --- |
+| hero | Required, 1–8 runs of `{text, tone?}` | first and only root hero; optional eyebrow, subtitle, date |
+| section-header | Required string | optional number/eyebrow |
+| paragraph | Not allowed | text and optional existing-style highlights |
+| columns | Not allowed | `ratio` (equal, 1:2, 2:1), `columns` (two arrays of leaf blocks) |
+| card-grid | Optional string | 2–4 columns, 1–8 cards with items[].title/body |
+| steps | Not allowed | 1–8 numbered cards with items[].title/body |
+| metrics | Not allowed | one to four items with value/label; no calculation |
+| comparison | Not allowed | exactly two cards with items[].title/body |
+| callout | Optional string | text and optional neutral/accent/contrast tone |
+| quote | Not allowed | text and optional attribution |
+| diagram | Not allowed | existing validated diagram specification (optional diagram.caption) |
+| divider | Not allowed | rule between modules |
+
+For a heading over a paragraph, steps, comparison or another block without a
+block-level title, insert a separate `section-header` immediately before it.
+Do not copy v1 `presentation` values into v2 block types: `intro`,
+`columns-1-2` and `columns-2-1` are v1 roles, not native blocks.
+Use `columns` with the corresponding `ratio` for native columns. The
+publication validator rejects unknown fields with HTTP 422 and
+`error.issues` entries containing `path`, `code: UNKNOWN_FIELD` and
+`message`; it never silently drops them. The OpenAPI schema uses the same
+per-type closed field lists as the publication validator.
 
 `isEditorialDocument` rejects unknown fields, versions, unsupported module
 types, invalid grid sizes, recursive column containers, duplicate IDs,

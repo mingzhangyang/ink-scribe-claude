@@ -4,7 +4,7 @@
 export async function openInput(page) {
   const sheet = page.locator(".input-sheet");
   const open = await sheet.evaluate((dialog) => dialog.open && !dialog.hasAttribute("data-closing"));
-  if (!open) await page.locator(".input-trigger").click();
+  if (!open) await page.locator(".input-trigger:visible, #mobile-compose:visible").click();
   await sheet.waitFor({ state: "visible" });
 }
 

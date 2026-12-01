@@ -37,35 +37,44 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState(() => ({
-    // On mobile the canvas grows with its content. Start at its estimated
-    // available width so the desktop-sized paper never pushes the panel below
-    // the viewport while React and ResizeObserver take their first measurement.
-    width: typeof window !== "undefined" && window.innerWidth <= 900 ? Math.max(0, document.documentElement.clientWidth - 34) : PAGE_WIDTH,
-    height: 1200,
+    // The mobile toolbar constrains both axes. Keep the initial paper hidden
+    // until the actual content area has been measured, avoiding a cropped
+    // desktop-sized first frame while ResizeObserver is starting.
+    width: PAGE_WIDTH - 32,
+    height: 1200 - 32,
     scrollbar: 0,
     scrollbarBottom: 0,
+    measured: false,
   }));
   const [zoom, setZoom] = useState<number | null>(null);
   const [pageHeight, setPageHeight] = useState(() => pageHeightFor(settings) ?? 1188);
   const fixedHeight = pageHeightFor(fit?.settings ?? settings);
   // 固定尺寸的页面完整显示在视口内；长图只按宽度适配
   const fitScale = Math.max(
-    0.3,
-    Math.min(1, (viewport.width - 32) / PAGE_WIDTH, fixedHeight ? (viewport.height - 32) / fixedHeight : Infinity),
+    0.1,
+    Math.min(1, viewport.width / PAGE_WIDTH, fixedHeight ? viewport.height / fixedHeight : Infinity),
   );
   const scale = zoom ?? fitScale;
 
   useLayoutEffect(() => {
     const element = viewportRef.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => setViewport({
-      width: element.clientWidth,
-      height: element.clientHeight,
-      // 浮在画布右上角的缩放控件要避开竖向滚动条
-      scrollbar: element.offsetWidth - element.clientWidth - element.clientLeft * 2,
-      // 浮在画布底部的适配提示要避开放大后出现的横向滚动条
-      scrollbarBottom: element.offsetHeight - element.clientHeight - element.clientTop * 2,
-    }));
+    const measure = () => {
+      // clientWidth/Height include padding; the fit must use the real artwork area.
+      const style = getComputedStyle(element);
+      if (!element.clientWidth || !element.clientHeight) return;
+      setViewport({
+        width: Math.max(0, element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+        height: Math.max(0, element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)),
+        // 浮在画布右上角的缩放控件要避开竖向滚动条
+        scrollbar: element.offsetWidth - element.clientWidth - element.clientLeft * 2,
+        // 浮在画布底部的适配提示要避开放大后出现的横向滚动条
+        scrollbarBottom: element.offsetHeight - element.clientHeight - element.clientTop * 2,
+        measured: true,
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -160,7 +169,7 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
           ) : null}
         </div>
         <div className="zoom-controls" style={{ right: 8 + viewport.scrollbar }} role="group" aria-label={t.workspace.zoom}>
-          <button type="button" className="icon-btn" onClick={() => setZoom(Math.max(0.3, Math.round((scale - 0.1) * 10) / 10))} aria-label={t.workspace.zoomOut}>
+          <button type="button" className="icon-btn" onClick={() => setZoom(Math.max(0.1, Math.round((scale - 0.1) * 10) / 10))} aria-label={t.workspace.zoomOut}>
             −
           </button>
           <button type="button" className="zoom-value" onClick={() => setZoom(null)} title={t.workspace.fitWidth}>
@@ -171,7 +180,7 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
           </button>
         </div>
         <div className="viewport" ref={viewportRef}>
-          <div className="page-frame" style={{ width: PAGE_WIDTH * scale, height: pageHeight * scale }}>
+          <div className="page-frame" style={{ width: PAGE_WIDTH * scale, height: pageHeight * scale, visibility: viewport.measured ? undefined : "hidden" }}>
             <div className="page-scaler" style={{ transform: `scale(${scale})` }}>
               <NotePage
                 ref={pageRef}

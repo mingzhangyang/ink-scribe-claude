@@ -12,13 +12,19 @@ export async function verifyCreation({ newPage, check, url, outputDir }) {
       await route.fulfill({ status: 204 });
     });
     await page.goto(url, { waitUntil: 'networkidle' });
-    await page.locator('.creation-guide').waitFor();
+    const guide = page.locator('.creation-guide:visible');
+    await guide.waitFor();
+    if (width === 390) check('FC-mobile-collapsed', 'First-use guidance is visible with the mobile panel collapsed', await page.locator('#mobile-tab-style').getAttribute('aria-expanded') === 'false');
     await openInput(page);
     await page.locator('.source-text').fill('PRIVATE_CANARY: Practice retrieval after reading. Spacing learning sessions helps memory. Explain ideas in your own words.');
     await page.locator('.input-sheet .btn-link').filter({ hasText: /Quick layout/i }).click();
     await page.locator('.note-page[data-render-status="ready"]').waitFor({ timeout: 30000 });
-    await page.locator('.creation-guide').getByRole('button', { name: 'Export your first image' }).click();
-    await page.getByRole('tab', { name: 'Export', exact: true }).waitFor();
+    await guide.getByRole('button', { name: 'Export your first image' }).click();
+    if (width === 390) {
+      await page.waitForFunction(() => document.querySelector('#mobile-tab-export')?.getAttribute('aria-expanded') === 'true');
+    } else {
+      await page.getByRole('tab', { name: 'Export', exact: true }).waitFor();
+    }
     const download = page.waitForEvent('download');
     await page.locator('#tabpanel-export .btn-primary').click();
     await download;

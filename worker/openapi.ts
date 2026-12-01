@@ -6,6 +6,7 @@ import { DOODLE_MODES } from "../shared/settings.ts";
 import { GUIDE_NATIVE_EXAMPLES, GUIDE_PUBLISH_EXAMPLES } from "../shared/guide.ts";
 import { CANVAS_THEMES, TYPOGRAPHY_MODES } from "../shared/editorial-theme.ts";
 import { LAYOUT_PRESENTATIONS } from "../shared/editorial-composition.ts";
+import { V2_BLOCK_TITLE_GUIDANCE } from "../shared/editorial.ts";
 
 const ids = (list: readonly { id: string }[]) => list.map((item) => item.id);
 
@@ -278,6 +279,7 @@ export function llmsTxt(origin: string, recent: PublishedNoteSummary[] = []): st
 - v1 titleAccent 必须是标题中唯一出现且非整个标题的子串。各版式的 presentation 支持范围：
 ${STYLES.map(style => "- " + style + ": " + LAYOUT_PRESENTATIONS[style].join(", ")).join("\n")}
 - 特殊段落 highlights 必须为空，steps 使用连续编号的标题：正文行，card-grid 使用 2–8 行、comparison 恰好两行标题：正文；metrics 使用 2–4 行原文标签：数值；quote 使用原文单行摘录；callout 为一行观点；双栏/intro 为两个以空行分隔的完整段落。有效但不兼容的标注按正文显示；不要虚构数据、引语、流程或比较。v2 使用显式 blocks，不使用 v1 presentation；第一块 hero，ID 唯一，双栏不递归。无适合模块时用普通正文。
+- V2 block titles / 模块标题: ${V2_BLOCK_TITLE_GUIDANCE.en}
 - English: choose the content contract independently of layout. Preserve the source meaning, use only grounded metrics and quotations, choose a coherent theme and avoid over-decoration. Validate with the matching version before publishing; inspect the browser view for actual fit.
 
 ## 完整请求示例（先向对应 /validate 预检）

@@ -1,6 +1,6 @@
 import { ACCENTS, EN_FONTS, INKS, PAGE_SIZES, PAPERS, ZH_FONTS } from "./appearance.ts";
 import { parseContentLines, splitHighlights } from "./content.ts";
-import { EDITORIAL_LIMITS, EDITORIAL_SCHEMA_VERSION, isEditorialDocument, type EditorialDocument } from "./editorial.ts";
+import { EDITORIAL_LIMITS, EDITORIAL_SCHEMA_VERSION, V2_BLOCK_TITLE_GUIDANCE, isEditorialDocument, type EditorialDocument } from "./editorial.ts";
 import { editorialTitle } from "./native-editorial.ts";
 import { CANVAS_THEMES, DEFAULT_EDITORIAL_THEME, EDITORIAL_THEMES, TYPOGRAPHY_MODES } from "./editorial-theme.ts";
 import { DOODLE_FILLS, DOODLE_LIMITS, DOODLE_STROKES, type DoodleSpec } from "./doodle.ts";
@@ -248,7 +248,7 @@ const editorialDocumentSchema = object({
   language: choices(["zh", "en"]),
   blocks: { type: "array", minItems: 1, maxItems: E.rootBlocks, prefixItems: [editorialHero],
     items: { oneOf: [...editorialLeaf.oneOf!, editorialColumns] },
-    description: "First block is hero; globally unique IDs; at most 64 blocks, 24,000 display characters and two diagrams across all columns." },
+    description: "First block is hero; globally unique IDs; at most 64 blocks, 24,000 display characters and two diagrams across all columns. " + V2_BLOCK_TITLE_GUIDANCE.en },
 });
 export const EDITORIAL_PUBLISH_REQUEST_SCHEMA = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
