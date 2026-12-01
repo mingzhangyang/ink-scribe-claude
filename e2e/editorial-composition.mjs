@@ -21,7 +21,7 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     await page.goto(url, { waitUntil: "networkidle" });
     await page.route("**/api/structure", async (route) => {
       sent = route.request().postDataJSON();
-      await route.fulfill({ json: { note, meta: { requestId: "editorial-e3", model: "test", latencyMs: 1, attempts: 1, warnings: [] } } });
+      await route.fulfill({ json: { note, meta: { requestId: "editorial-e3", model: `editorial-e3-${sent.style}`, latencyMs: 1, attempts: 1, warnings: [] } } });
     });
     await openInput(page);
     const input = page.locator(".input-panel");
@@ -38,6 +38,9 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     await input.getByLabel("版式", { exact: true }).selectOption("editorial");
     await input.locator(".source-text").fill(source);
     await input.getByRole("button", { name: "生成杂志海报", exact: true }).click();
+    // The previous minimal note can already render metrics after changing layout.
+    // Wait for the new generation's committed metadata, not the old canvas.
+    await page.locator('.workspace-status .badge-ai[title*="editorial-e3-editorial"]').waitFor({ timeout: 30000 });
     await page.locator('[data-editorial-block="metrics"]').waitFor({ timeout: 30000 });
     await waitForNoteReady(page);
     const canvas = page.locator(".note-page");
