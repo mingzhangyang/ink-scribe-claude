@@ -160,7 +160,7 @@ function Minimal({ note, labels, seed, naturalness, doodle }: LayoutProps) {
 
 /** E1: opt-in projection; native editorial editing/storage is deferred. */
 function Editorial({ note, seed, naturalness, doodle }: LayoutProps) {
-  return <EditorialDocumentView document={editorialFromNote(note)} seed={seed}
+  return <EditorialDocumentView document={note.editorialDocument ?? editorialFromNote(note)} seed={seed}
     footer={<DoodleSlot doodle={doodle} seed={seed} naturalness={naturalness} />} />;
 }
 

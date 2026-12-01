@@ -10,7 +10,8 @@ import type {
 import { normalizeDoodleSpec, type DoodleSpec } from "../shared/doodle.ts";
 import { normalizeNoteStructure, type NoteStructure } from "../shared/note.ts";
 import { EDITORIAL_ANNOTATION_WARNING, editorialSourceIssues, stripEditorialAnnotations } from "../shared/editorial-composition.ts";
-import { validatePublishedContent } from "../shared/publishing.ts";
+import { nativeEditorialNote } from "../shared/native-editorial.ts";
+import { validateEditorialPublishedContent, validatePublishedContent } from "../shared/publishing.ts";
 import { sanitizeSettings, type Settings } from "../shared/settings.ts";
 import { normalizeStickers, type StickerItem } from "../shared/stickers.ts";
 import type { RequestError } from "./state/store.ts";
@@ -155,6 +156,13 @@ function safeSummary(raw: Record<string, unknown>): PublishedNoteSummary | null 
 export async function fetchPublishedNote(id: string): Promise<ViewableNote> {
   const raw = (await getJson(`/api/notes/${encodeURIComponent(id)}`)) as Record<string, unknown> | undefined;
   const summary = raw ? safeSummary(raw) : null;
+  if (raw?.schemaVersion === 2) {
+    const content = validateEditorialPublishedContent({ document: raw.document, settings: raw.settings, stickers: raw.stickers,
+      ...(Object.hasOwn(raw, "doodleSpec") ? { doodleSpec: raw.doodleSpec } : {}) });
+    if (!summary || !content.ok) throw new ApiRequestError({ code: "AI_OUTPUT_INVALID", message: "原生海报数据无效。" });
+    const { document, settings, stickers, doodleSpec } = content.value;
+    return { summary, note: nativeEditorialNote(document, { doodleSpec }), settings, stickers, doodle: null };
+  }
   if (raw?.schemaVersion === 1) {
     const content = validatePublishedContent({ note: raw.note, settings: raw.settings, stickers: raw.stickers });
     if (summary && content.ok) return { summary, ...content.value, doodle: null };

@@ -112,7 +112,25 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     const editedFile = outputDir + "/editorial-e4.png";
     await editedDownload.saveAs(editedFile);
     check("E4-export", "编辑后的混合模块可导出", pngSize(editedFile).sig === "PNG");
-    check("E3/E4-errors", "杂志生成、编辑及导出无脚本错误", page.errors.length === 0, page.errors.join("; "));
+    await page.getByRole("tab", { name: "内容" }).click();
+    await page.getByRole("button", { name: "升级为原生海报", exact: true }).click();
+    await page.locator(".confirm-sheet").getByRole("button", { name: "升级为原生海报", exact: true }).click();
+    await page.getByRole("button", { name: "编辑模块 JSON", exact: true }).click();
+    const jsonEditor = page.getByLabel("原生文档 JSON", { exact: true });
+    const native = JSON.parse(await jsonEditor.inputValue());
+    native.blocks.push({ id: "e5-extra", type: "paragraph", text: "原生扩展模块" });
+    await jsonEditor.fill(JSON.stringify(native));
+    await page.getByRole("button", { name: "应用原生文档", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E5-native", "原生升级并编辑超过六个顶层模块", native.blocks.length > 6 &&
+      (await canvas.locator('[data-editorial-id="e5-extra"]').innerText()).includes("原生扩展模块"));
+    const [payload] = await Promise.all([
+      page.waitForEvent("download", { timeout: 30000 }),
+      page.getByRole("button", { name: "下载 Agent 发布 JSON", exact: true }).click(),
+    ]);
+    await payload.saveAs(outputDir + "/editorial-e5.json");
+    check("E5-agent-export", "生成原生 Agent 发布请求", payload.suggestedFilename() === "editorial-publication.json");
+    check("E3/E4/E5-errors", "杂志生成、编辑及导出无脚本错误", page.errors.length === 0, page.errors.join("; "));
   } finally {
     await context.close();
   }

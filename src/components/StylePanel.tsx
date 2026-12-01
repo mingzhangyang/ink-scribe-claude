@@ -37,6 +37,7 @@ function Range({
 
 export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled: boolean; onRequestAiDoodle: () => void }) {
   const settings = useNoteStore((s) => s.settings);
+  const native = useNoteStore((s) => !!s.note?.editorialDocument);
   const setSettings = useNoteStore((s) => s.setSettings);
   const resetSettings = useNoteStore((s) => s.resetSettings);
   const aiDoodle = useNoteStore((s) => s.aiDoodle);
@@ -49,6 +50,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
     <div className="panel-body">
       <fieldset className="field">
         <legend>{t.style.layout}</legend>
+        {native ? <p className="hint">{t.content.nativeEditorial.layoutLocked}</p> : null}
         <div className="layout-grid-options" role="radiogroup" aria-label={t.style.layout}>
           {STYLES.map((style) => (
             <button
@@ -56,6 +58,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
               type="button"
               role="radio"
               aria-checked={settings.layout === style}
+              disabled={native && style !== "editorial"}
               className={`layout-option${settings.layout === style ? " is-active" : ""}`}
               onClick={() => set({ layout: style })}
             >

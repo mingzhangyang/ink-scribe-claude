@@ -22,7 +22,8 @@ import { createTestD1 } from "./helpers/d1.ts";
 
 const ORIGIN = "https://ink.example";
 
-function published(overrides: Partial<PublishedNote> = {}): PublishedNote {
+type LegacyPublishedNote = Extract<PublishedNote, { schemaVersion: 0 | 1 }>;
+function published(overrides: Partial<LegacyPublishedNote> = {}): LegacyPublishedNote {
   return {
     schemaVersion: 0,
     id: "AAAAAAAAAAAAAAAAAAAAAA",

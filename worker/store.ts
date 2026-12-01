@@ -1,7 +1,7 @@
 import type { NoteVisibility, PublishedNote, PublishedNoteSummary } from "../shared/api.ts";
 import { normalizeDoodleSpec, type DoodleSpec } from "../shared/doodle.ts";
 import { normalizeNoteStructure, type NoteStructure } from "../shared/note.ts";
-import { validatePublishedContent } from "../shared/publishing.ts";
+import { validateEditorialPublishedContent, validatePublishedContent } from "../shared/publishing.ts";
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from "../shared/settings.ts";
 import { normalizeStickers, type StickerItem } from "../shared/stickers.ts";
 import { logEvent } from "./log.ts";
@@ -112,7 +112,7 @@ function noteInsert(db: D1Database, input: NewNote, claim?: PublishClaim): D1Pre
       input.language,
       input.template,
       input.settings.layout,
-      JSON.stringify(input.note),
+      JSON.stringify(input.note.editorialDocument ?? input.note),
       JSON.stringify(input.settings),
       JSON.stringify(input.stickers),
       input.doodle ? JSON.stringify(input.doodle) : null,
@@ -319,8 +319,19 @@ export function toPublished(row: NoteRow, origin: string): PublishedNote | null 
   const version = row.schema_version ?? 0;
   if (version === 1) {
     const settings = parseJson(row.settings_json);
+    const stored = parseJson(row.note_json);
+    // The D1 version column denotes legacy vs strict snapshots (0/1). Native
+    // snapshots use the existing JSON column, discriminated by document kind.
+    if (isRecord(stored) && stored.kind === "editorial") {
+      const doodle = parseJson(row.doodle_json);
+      const native = validateEditorialPublishedContent({ document: stored,
+        settings: isRecord(settings) ? { ...DEFAULT_SETTINGS, ...settings } : settings,
+        stickers: parseJson(row.stickers_json), ...(row.doodle_json !== null ? { doodleSpec: doodle } : {}),
+      });
+      return native.ok ? { ...toSummary(row, origin), schemaVersion: 2, ...native.value } : null;
+    }
     const content = validatePublishedContent({
-      note: parseJson(row.note_json),
+      note: stored,
       // A setting added after this snapshot was written takes its default, which must keep the earlier rendering.
       settings: isRecord(settings) ? { ...DEFAULT_SETTINGS, ...settings } : settings,
       stickers: parseJson(row.stickers_json),

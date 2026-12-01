@@ -92,20 +92,26 @@ export type PublishedNoteSummary = {
   updatedAt: string;
 };
 
-export type PublishedNote = PublishedNoteSummary & {
+export type PublishedNote = PublishedNoteSummary & ({
   /** 0: normalized content (published before the strict agent contract, or no longer valid under it); 1: validated, lossless content. */
   schemaVersion: 0 | 1;
   note: import("./note.ts").NoteStructure;
   settings: import("./settings.ts").Settings;
   stickers: import("./stickers.ts").StickerItem[];
   doodle?: import("./doodle.ts").DoodleSpec;
-};
+} | {
+  schemaVersion: 2;
+  document: import("./editorial.ts").EditorialDocument;
+  settings: import("./settings.ts").Settings;
+  stickers: import("./stickers.ts").StickerItem[];
+  doodleSpec?: import("./doodle.ts").DoodleSpec;
+});
 
 export type PublishValidation = { structure: "passed"; layout: "not_checked" };
 
 export type PublishValidationResponse = {
   valid: true;
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   validation: PublishValidation;
 };
 

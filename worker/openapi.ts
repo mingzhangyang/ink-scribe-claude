@@ -1,5 +1,5 @@
 import type { PublishedNoteSummary } from "../shared/api.ts";
-import { PUBLISH_COMPONENT_SCHEMAS, PUBLISH_REQUEST_SCHEMA } from "../shared/publishing.ts";
+import { EDITORIAL_PUBLISH_REQUEST_SCHEMA, PUBLISH_COMPONENT_SCHEMAS, PUBLISH_REQUEST_SCHEMA } from "../shared/publishing.ts";
 import { INKS, PAPERS } from "../shared/appearance.ts";
 import { STYLES, TEMPLATES } from "../shared/options.ts";
 import { DOODLE_MODES } from "../shared/settings.ts";
@@ -79,6 +79,16 @@ const publicationSchema = {
         doodle: { $ref: "#/components/schemas/DoodleSpec" },
       },
     },
+    {
+      type: "object", required: ["schemaVersion", "document", "settings", "stickers"],
+      properties: {
+        schemaVersion: { type: "integer", const: 2 },
+        document: { $ref: "#/components/schemas/EditorialDocument" },
+        settings: { $ref: "#/components/schemas/Settings" },
+        stickers: publicationProperties.stickers, meta: publicationProperties.meta,
+        doodleSpec: { $ref: "#/components/schemas/DoodleSpec" },
+      },
+    },
   ] }],
 } as const;
 const publishBody = {
@@ -97,6 +107,11 @@ const keylessPublishRequest = {
     visibility: { type: "string", enum: ["unlisted"], default: "unlisted" },
   },
 };
+const keylessEditorialRequest = {
+  ...EDITORIAL_PUBLISH_REQUEST_SCHEMA,
+  properties: { ...EDITORIAL_PUBLISH_REQUEST_SCHEMA.properties, visibility: { type: "string", enum: ["unlisted"], default: "unlisted" } },
+};
+const editorialBody = { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/EditorialPublishRequest" } } } } as const;
 const createdResponse = {
   ...publishedResponse,
   content: { "application/json": { schema: { allOf: [publicationSchema, {
@@ -110,14 +125,15 @@ export function openApiSpec() {
     openapi: "3.1.0",
     info: {
       title: "墨语笔记 InkScribe API",
-      version: "1.1.0",
+      version: "1.2.0",
       description:
-        "Publish agent-prepared note data without an account, a key, source text, or an AI call. schemaVersion: 1 and note are required. Notes are unlisted; requests are rate-limited per client IP with a 24-hour publishing limit. The manageToken (supplied in X-Manage-Token or generated) deletes the note. Unknown or lossy content returns 422 with field-level issues.",
+        "Publish agent-prepared note data without an account, a key, source text, or an AI call. Use /api/v1/notes with schemaVersion: 1 and note, or /api/v2/notes with schemaVersion: 2 and a native editorial document. Notes are unlisted; requests are rate-limited per client IP with a 24-hour publishing limit. The manageToken (supplied in X-Manage-Token or generated) deletes the note. Unknown or lossy content returns 422 with field-level issues.",
     },
     components: {
       schemas: {
         ...PUBLISH_COMPONENT_SCHEMAS,
         PublishRequest: keylessPublishRequest,
+        EditorialPublishRequest: keylessEditorialRequest,
         NoteSummary: summarySchema,
         PublishedNote: publicationSchema,
         LegacySettings: legacySettingsSchema,
@@ -157,6 +173,31 @@ export function openApiSpec() {
             "200": { description: "Valid structure; layout has not been measured", content: { "application/json": { schema: {
               type: "object", required: ["valid", "schemaVersion", "validation"],
               properties: { valid: { const: true }, schemaVersion: { const: 1 }, validation: validationSchema },
+            } } } },
+            "400": errorResponse, "403": errorResponse, "413": errorResponse, "422": errorResponse, "429": errorResponse,
+          },
+        },
+      },
+      "/api/v2/notes": {
+        post: {
+          operationId: "createEditorial", summary: "Publish a native editorial poster",
+          description: "Same anonymous limits, idempotency and delete credentials as v1. No AI call. Use DELETE /api/v1/notes/{id} to delete.",
+          parameters: [
+            { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 100 } },
+            { name: "X-Manage-Token", in: "header", required: false, schema: { type: "string", pattern: "^[A-Za-z0-9._~-]{32,200}$" } },
+          ],
+          requestBody: editorialBody,
+          responses: { "201": createdResponse, "200": publishedResponse, "400": errorResponse, "403": errorResponse, "409": errorResponse, "410": errorResponse, "413": errorResponse, "422": errorResponse, "429": errorResponse, "503": errorResponse },
+        },
+      },
+      "/api/v2/notes/validate": {
+        post: {
+          operationId: "validateEditorial", summary: "Validate native editorial content without publishing",
+          requestBody: editorialBody,
+          responses: {
+            "200": { description: "Valid document; layout has not been measured", content: { "application/json": { schema: {
+              type: "object", required: ["valid", "schemaVersion", "validation"],
+              properties: { valid: { const: true }, schemaVersion: { const: 2 }, validation: validationSchema },
             } } } },
             "400": errorResponse, "403": errorResponse, "413": errorResponse, "422": errorResponse, "429": errorResponse,
           },
@@ -216,6 +257,7 @@ export function llmsTxt(origin: string, recent: PublishedNoteSummary[] = []): st
 - 无需注册或密钥，直接调用。按客户端 IP 限流，并有 24 小时发布次数上限（超出返回 429 + Retry-After）。
 - 创建笔记：\`POST ${origin}/api/v1/notes\`，JSON 请求体必须包含 \`schemaVersion: 1\` 和 \`note\`（你已整理好的完整结构）。无需提交原文；\`text\` 以及生成专用的 \`language/detail/style\` 字段会被拒绝。
 - \`note\` 必须包含 \`title/cues/sections/summary\`；可选 \`date/doodleTheme/doodleSpec/doodlePrompt/diagrams\`。\`note.diagrams\` 最多两个，\`afterSection\` 为 0 基段落索引，允许模板参数或图元列表二选一（参见 OpenAPI 的 DiagramBlock）。版式放在 \`appearance.layout\`，装饰插图仍放在 \`note.doodleSpec\`。
+- 原生杂志海报：使用 POST /api/v2/notes/validate 和 POST /api/v2/notes，提交 schemaVersion: 2 与 document（kind: editorial，schemaVersion: 1，language，blocks）。不要提交 note 或原文；第一块为 hero，最多 24 个顶层模块、64 个总模块。读取及删除沿用原接口。
 - 发布过程不调用 AI；请自行整理后提交。先读取 OpenAPI 获取完整约束，使用 \`POST ${origin}/api/v1/notes/validate\` 预检同一请求体。
 - 预检只检查结构，返回 \`validation: {structure: "passed", layout: "not_checked"}\`；不保存笔记，也不验证内容事实。实际字体和溢出由浏览器渲染器检查。
 - 非法字段、超长正文、无效重点短语或插图会返回 HTTP 422，\`error.issues\` 包含 \`path/code/message\`。修正后重新提交，不会悄悄截断内容。

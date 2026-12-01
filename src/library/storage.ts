@@ -1,3 +1,4 @@
+import { editorialText } from "../../shared/native-editorial.ts";
 import { readDocument, type NoteDocument } from "../../shared/document.ts";
 import { openDatabase, result } from "../lib/idb.ts";
 
@@ -53,6 +54,7 @@ export function titleOf(document: NoteDocument): string {
 /** Everything a search should find, including note text that card previews truncate or leave out. */
 export function searchTextOf(document: NoteDocument): string {
   const note = document.note;
+  if (note?.editorialDocument) return [editorialText(note.editorialDocument), document.input.text].join("\n").toLowerCase();
   const parts = note ? [note.title, ...note.cues.flatMap((c) => [c.keyword, c.note]), ...note.sections.flatMap((s) => [s.heading ?? "", s.content]), note.summary] : [];
   return [...parts, document.input.text].join("\n").toLowerCase();
 }

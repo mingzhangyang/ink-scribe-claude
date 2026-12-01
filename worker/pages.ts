@@ -1,6 +1,7 @@
 import type { PublishedNote, PublishedNoteSummary } from "../shared/api.ts";
 import { GUIDE_CONTENT, getGuideExamples, type GuideItem, type GuideLocale } from "../shared/guide.ts";
 import { LEGAL_CONTENT, type LegalLocale, type LegalPageId } from "../shared/legal.ts";
+import { editorialBlockText, nativeEditorialNote } from "../shared/native-editorial.ts";
 import { noteLanguage, NOTE_LABELS } from "../shared/note.ts";
 import { templateLabel } from "../shared/options.ts";
 import { loadConfig } from "./config.ts";
@@ -404,7 +405,9 @@ export function contentToHtml(content: string): string {
 }
 
 export function notePage(origin: string, published: PublishedNote): PageMeta {
-  const { note } = published;
+  const native = published.schemaVersion === 2 ? published.document : null;
+  const hero = native?.blocks[0];
+  const note = published.schemaVersion === 2 ? nativeEditorialNote(published.document) : published.note;
   const url = published.url;
   const locale = noteLanguage(note);
   const lang = locale === "en" ? "en" : "zh-CN";
@@ -417,14 +420,14 @@ export function notePage(origin: string, published: PublishedNote): PageMeta {
   const cues = note.cues.length
     ? `<aside><h2>${labels.cues}</h2><dl>${note.cues.map((cue) => `<dt>${escapeHtml(cue.keyword)}</dt>${cue.note ? `<dd>${escapeHtml(cue.note)}</dd>` : ""}`).join("")}</dl></aside>`
     : "";
-  const sections = note.sections
+  const sections = native ? native.blocks.slice(1).map((block) => `<section>${editorialBlockText(block).map((text) => `<p>${escapeHtml(text)}</p>`).join("")}</section>`).join("") : note.sections
     .map((s, index) => {
       const captions = (note.diagrams ?? []).filter((diagram) => diagram.afterSection === index)
         .map((diagram) => `<figure aria-label="${escapeHtml(diagram.template ?? "diagram")}"><figcaption>${escapeHtml(diagram.caption ?? "")}</figcaption></figure>`).join("");
       return `<section>${s.heading ? `<h2>${escapeHtml(s.heading)}</h2>` : ""}${contentToHtml(s.content)}${captions}</section>`;
     })
     .join("");
-  const summary = note.summary ? `<section><h2>${labels.summary}</h2><p>${escapeHtml(note.summary)}</p></section>` : "";
+  const summary = !native && note.summary ? `<section><h2>${labels.summary}</h2><p>${escapeHtml(note.summary)}</p></section>` : "";
   const attribution = locale === "en"
     ? `Made into a handwritten note with <a href="/">InkScribe</a>${isPublic ? ' · <a href="/gallery">More public notes</a>' : ""}`
     : `由 <a href="/">${SITE_FULL_NAME}</a> 整理为手写笔记${isPublic ? ' · <a href="/gallery">更多公开笔记</a>' : ""}`;
@@ -432,7 +435,7 @@ export function notePage(origin: string, published: PublishedNote): PageMeta {
   <article lang="${lang}">
     <h1>${escapeHtml(note.title)}</h1>
     <p class="ssr-meta"><time datetime="${published.createdAt}">${meta || published.createdAt.slice(0, 10)}</time></p>
-    ${cues}${sections}${summary}
+    ${hero?.type === "hero" ? [hero.eyebrow, hero.subtitle].filter((text): text is string => !!text).map((text) => `<p>${escapeHtml(text)}</p>`).join("") : ""}${cues}${sections}${summary}
   </article>
   <p class="ssr-meta">${attribution}</p>
 </main>`;

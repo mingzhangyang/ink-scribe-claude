@@ -1,5 +1,7 @@
 import { ACCENTS, EN_FONTS, INKS, PAGE_SIZES, PAPERS, ZH_FONTS } from "./appearance.ts";
 import { parseContentLines, splitHighlights } from "./content.ts";
+import { EDITORIAL_LIMITS, EDITORIAL_SCHEMA_VERSION, isEditorialDocument, type EditorialDocument } from "./editorial.ts";
+import { editorialTitle } from "./native-editorial.ts";
 import { DEFAULT_EDITORIAL_THEME, EDITORIAL_THEMES } from "./editorial-theme.ts";
 import { DOODLE_FILLS, DOODLE_LIMITS, DOODLE_STROKES, type DoodleSpec } from "./doodle.ts";
 import { DIAGRAM_LIMITS, SHORT_FORCE_CALLOUT, matchesNumberIncrement, validDiagramPrimitive, type DiagramBlock } from "./diagram.ts";
@@ -23,6 +25,15 @@ export type PublishRequest = {
 };
 
 export type PublishedContent = { note: NoteStructure; settings: Settings; stickers: StickerItem[] };
+export const EDITORIAL_PUBLISH_VERSION = 2 as const;
+export type EditorialPublishRequest = Omit<PublishRequest, "schemaVersion" | "note"> & {
+  schemaVersion: typeof EDITORIAL_PUBLISH_VERSION;
+  document: EditorialDocument;
+  doodleSpec?: DoodleSpec;
+};
+export type EditorialPublishedContent = {
+  document: EditorialDocument; settings: Settings; stickers: StickerItem[]; doodleSpec?: DoodleSpec;
+};
 export type ValidationIssue = { path: string; code: string; message: string };
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; issues: ValidationIssue[] };
 
@@ -197,8 +208,60 @@ const stickerSchema: Schema = {
 };
 const stickersSchema: Schema = { type: "array", maxItems: MAX_STICKERS, items: stickerSchema };
 
+// Native E1 document schema uses the same bounded primitives as its runtime
+// guard. That guard additionally enforces unique IDs, global budgets and hero
+// placement; those cross-field constraints cannot be expressed by this walker.
+const E = EDITORIAL_LIMITS;
+const editorialTextField = (maxLength: number): Schema => ({ type: "string", maxLength });
+const et = editorialTextField;
+const arr = (items: Schema, minItems: number, maxItems: number): Schema => ({ type: "array", items, minItems, maxItems });
+const block = (type: string, props: Record<string, Schema>, required: string[]): Schema =>
+  object({ id: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }, type: { type: "string", const: type }, ...props }, ["id", "type", ...required]);
+const editorialCard = object({ title: et(E.heading), body: et(E.cardBody), eyebrow: et(E.short) }, ["title", "body"]);
+const editorialHero = block("hero", {
+  title: arr(object({ text: et(E.heading), tone: choices(["ink", "accent"]) }, ["text"]), 1, 8),
+  eyebrow: et(E.short), subtitle: et(E.heading), date: et(E.short),
+}, ["title"]);
+const editorialLeaf: Schema = { oneOf: [
+  block("section-header", { title: et(E.heading), number: et(16), eyebrow: et(E.short) }, ["title"]),
+  block("paragraph", { text: et(E.body), highlights: arr(et(NOTE_LIMITS.highlight), 0, NOTE_LIMITS.maxHighlights) }, ["text"]),
+  block("card-grid", { columns: { type: "integer", minimum: 2, maximum: 4 }, title: et(E.heading), items: arr(editorialCard, 1, E.cards) }, ["columns", "items"]),
+  block("steps", { items: arr(editorialCard, 1, E.cards) }, ["items"]),
+  block("metrics", { items: arr(object({ value: et(32), label: et(E.short), detail: et(E.cardBody) }, ["value", "label"]), 1, 4) }, ["items"]),
+  block("comparison", { items: arr(editorialCard, 2, 2) }, ["items"]),
+  block("callout", { title: et(E.heading), text: et(E.body), tone: choices(["neutral", "accent", "contrast"]) }, ["text"]),
+  block("quote", { text: et(E.body), attribution: et(E.short) }, ["text"]),
+  block("diagram", { diagram: diagramSchema }, ["diagram"]),
+  block("divider", {}, []),
+] };
+const editorialColumns = block("columns", {
+  ratio: choices(["equal", "1:2", "2:1"]), columns: arr(arr(editorialLeaf, 1, E.columnBlocks), 2, 2),
+}, ["ratio", "columns"]);
+const editorialDocumentSchema = object({
+  kind: { type: "string", const: "editorial" }, schemaVersion: { type: "integer", const: EDITORIAL_SCHEMA_VERSION },
+  language: choices(["zh", "en"]),
+  blocks: { type: "array", minItems: 1, maxItems: E.rootBlocks, prefixItems: [editorialHero],
+    items: { oneOf: [...editorialLeaf.oneOf!, editorialColumns] },
+    description: "First block is hero; globally unique IDs; at most 64 blocks, 24,000 display characters and two diagrams across all columns." },
+});
+export const EDITORIAL_PUBLISH_REQUEST_SCHEMA = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  title: "InkScribe native editorial publication",
+  ...object({
+    schemaVersion: { type: "integer", const: EDITORIAL_PUBLISH_VERSION },
+    document: editorialDocumentSchema, template: { ...choices(TEMPLATES), default: "general" },
+    appearance: object({ ...appearanceProperties, layout: { type: "string", const: "editorial" } }, []),
+    stickers: stickersSchema, doodleSpec: doodleSchema,
+    visibility: { ...choices(["public", "unlisted"]), default: "unlisted" },
+  }, ["schemaVersion", "document"]),
+};
+const editorialSnapshotSchema = object({
+  document: editorialDocumentSchema, settings: object({ ...appearanceProperties, layout: { type: "string", const: "editorial" } }),
+  stickers: stickersSchema, doodleSpec: doodleSchema,
+}, ["document", "settings", "stickers"]);
+
 export const PUBLISH_COMPONENT_SCHEMAS = {
-  NoteStructure: noteSchema, Appearance: appearanceSchema, Settings: settingsSchema,
+  NoteStructure: noteSchema, EditorialDocument: editorialDocumentSchema, Appearance: appearanceSchema, Settings: settingsSchema,
   DoodleSpec: doodleSchema, DiagramBlock: diagramSchema, DiagramPrimitive: primitiveSchema,
   Diagrams: diagramsSchema, Sticker: stickerSchema, Stickers: stickersSchema,
 };
@@ -254,6 +317,8 @@ function assertSupported(schema: Schema): void {
 
 assertSupported(PUBLISH_REQUEST_SCHEMA);
 assertSupported(publishedContentSchema);
+assertSupported(EDITORIAL_PUBLISH_REQUEST_SCHEMA);
+assertSupported(editorialSnapshotSchema);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const propertyPath = (path: string, key: string) => /^[A-Za-z_$][\w$]*$/.test(key)
@@ -439,4 +504,28 @@ export function validatePublishedStickers(input: unknown): ValidationResult<Stic
 
 export function validatePublishAppearance(input: unknown): ValidationResult<Partial<Settings>> {
   return validate<Partial<Settings>>(appearanceSchema, input, "appearance");
+}
+
+function checkNativeEditorial(document: EditorialDocument, issues: ValidationIssue[]): void {
+  if (!isEditorialDocument(document)) {
+    issue(issues, "document", "INVALID_EDITORIAL_DOCUMENT", "Check block IDs, first hero, text/diagram budgets and native module constraints.");
+    return;
+  }
+  if (!editorialTitle(document).trim()) issue(issues, "document.blocks[0].title", "REQUIRED", "The published hero must have a nonempty title.");
+}
+
+export function validateEditorialPublishRequest(input: unknown): ValidationResult<EditorialPublishRequest> {
+  return validate<EditorialPublishRequest>(EDITORIAL_PUBLISH_REQUEST_SCHEMA, input, "", (value, issues) => {
+    checkNativeEditorial(value.document, issues);
+    checkStickers(value.stickers ?? [], "stickers", issues);
+    if (value.doodleSpec) checkDoodle(value.doodleSpec, "doodleSpec", issues);
+  });
+}
+
+export function validateEditorialPublishedContent(input: unknown): ValidationResult<EditorialPublishedContent> {
+  return validate<EditorialPublishedContent>(editorialSnapshotSchema, input, "", (value, issues) => {
+    checkNativeEditorial(value.document, issues);
+    checkStickers(value.stickers, "stickers", issues);
+    if (value.doodleSpec) checkDoodle(value.doodleSpec, "doodleSpec", issues);
+  });
 }
