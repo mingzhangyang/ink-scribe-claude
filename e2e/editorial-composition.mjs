@@ -117,38 +117,61 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     await page.getByRole("tab", { name: "内容" }).click();
     await page.getByRole("button", { name: "升级为原生海报", exact: true }).click();
     await page.locator(".confirm-sheet").getByRole("button", { name: "升级为原生海报", exact: true }).click();
-    await page.getByRole("button", { name: "编辑模块 JSON", exact: true }).click();
-    const jsonEditor = page.getByLabel("原生文档 JSON", { exact: true });
-    const native = JSON.parse(await jsonEditor.inputValue());
-    native.blocks.push({ id: "e5-extra", type: "paragraph", text: "原生扩展模块" });
-    await jsonEditor.fill(JSON.stringify(native));
-    await page.getByRole("button", { name: "应用原生文档", exact: true }).click();
+    const panel = page.locator(".native-editorial-controls.content-editor");
+    check("E6-B-no-json", "原生内容不再暴露 JSON 或模块树", await page.getByRole("button", { name: "编辑模块 JSON", exact: true }).count() === 0 && await page.locator(".native-tree").count() === 0);
+    await panel.getByLabel("添加模块", { exact: true }).selectOption("paragraph");
+    const picker = panel.getByLabel("选择模块", { exact: true });
+    const id = await picker.inputValue();
+    const extra = canvas.locator('[data-editorial-id="' + id + '"]');
+    await panel.getByLabel("正文", { exact: true }).fill("原生扩展模块");
+    await panel.getByRole("button", { name: "应用修改", exact: true }).click();
     await waitForNoteReady(page);
-    check("E5-native", "原生升级并编辑超过六个顶层模块", native.blocks.length > 6 &&
-      (await canvas.locator('[data-editorial-id="e5-extra"]').innerText()).includes("原生扩展模块"));
+    check("E5-native", "原生升级并编辑超过六个顶层模块", await canvas.locator(".editorial-document > .editorial-block").count() > 6 && (await extra.innerText()).includes("原生扩展模块"));
+    await page.getByRole("tab", { name: "样式" }).click();
+    await extra.click();
+    check("E6-B-selection", "从画布直接选择模块并打开内容面板", await picker.inputValue() === id && await extra.evaluate(el => el.classList.contains("native-editor-selected")));
+    await panel.getByLabel("正文", { exact: true }).fill("原生可视化编辑");
+    await panel.getByRole("button", { name: "应用修改", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E6-B-field", "内容编辑同步画布", (await extra.innerText()).includes("原生可视化编辑"));
+    await panel.getByRole("button", { name: "撤销", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E6-B-undo", "撤销恢复原生正文", (await extra.innerText()).includes("原生扩展模块"));
+    await panel.getByRole("button", { name: "重做", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E6-B-redo", "重做恢复编辑", (await extra.innerText()).includes("原生可视化编辑"));
+    await panel.getByRole("button", { name: "复制", exact: true }).click();
+    const copyId = await picker.inputValue();
+    const copy = canvas.locator('[data-editorial-id="' + copyId + '"]');
+    check("E6-B-copy", "复制使用独立模块 ID", copyId !== id && (await copy.innerText()).includes("原生可视化编辑"));
+    await panel.getByRole("button", { name: "上移", exact: true }).click();
+    check("E6-B-up", "上移改变兄弟模块顺序", await copy.evaluate(el => el.nextElementSibling?.dataset.editorialId) === id);
+    await panel.getByRole("button", { name: "下移", exact: true }).click();
+    check("E6-B-down", "下移恢复顺序", await copy.evaluate(el => el.previousElementSibling?.dataset.editorialId) === id);
+    await panel.getByRole("button", { name: "删除", exact: true }).click();
+    check("E6-B-delete", "删除复制模块保留原文", await copy.count() === 0 && await extra.count() === 1);
+    const columns = canvas.locator('[data-editorial-block="columns"]').first();
+    await picker.selectOption(await columns.getAttribute("data-editorial-id"));
+    await panel.getByLabel("双栏比例", { exact: true }).selectOption("equal");
+    await panel.getByRole("button", { name: "应用修改", exact: true }).click();
+    check("E6-B-ratio", "双栏比例调整保留子模块", await columns.locator(".editorial-ratio-equal").count() === 1 && await columns.locator("[data-editorial-id]").count() >= 2);
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("tab", { name: "样式" }).click();
+    await extra.click();
+    check("E6-B-mobile", "窄屏画布选择与编辑控件不横向溢出", await picker.inputValue() === id &&
+      await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1) &&
+      await panel.getByRole("button", { name: "复制", exact: true }).evaluate(el => el.getBoundingClientRect().height >= 44));
+    if (viewport) await page.setViewportSize(viewport);
     const [payload] = await Promise.all([
       page.waitForEvent("download", { timeout: 30000 }),
       page.getByRole("button", { name: "下载 Agent 发布 JSON", exact: true }).click(),
     ]);
     await payload.saveAs(outputDir + "/editorial-e5.json");
-    check("E5-agent-export", "生成原生 Agent 发布请求", payload.suggestedFilename() === "editorial-publication.json");
+    const native = JSON.parse(await readFile(outputDir + "/editorial-e5.json", "utf8"));
+    check("E5-agent-export", "生成兼容的原生 Agent 发布请求", payload.suggestedFilename() === "editorial-publication.json" && native.schemaVersion === 2 &&
+      native.document.blocks.some(block => block.id === id && block.text === "原生可视化编辑"));
 
-    // E6-B: edit native content without JSON and verify history.
-    const tree = page.locator(".native-tree");
-    const extra = tree.getByRole("button", { name: "paragraph · e5-extra", exact: true });
-    await extra.click();
-    await tree.locator(".native-tree-fields").getByLabel("text", { exact: true }).fill("原生可视化编辑");
-    await tree.getByRole("button", { name: "应用字段", exact: true }).click();
-    await waitForNoteReady(page);
-    check("E6-B-field", "原生字段编辑同步画布", (await canvas.locator('[data-editorial-id="e5-extra"]').innerText()).includes("原生可视化编辑"));
-    await tree.getByRole("button", { name: "撤销", exact: true }).click();
-    await waitForNoteReady(page);
-    check("E6-B-undo", "撤销恢复原生正文", (await canvas.locator('[data-editorial-id="e5-extra"]').innerText()).includes("原生扩展模块"));
-    await tree.getByRole("button", { name: "重做", exact: true }).click();
-    await waitForNoteReady(page);
-    check("E6-B-redo", "重做恢复编辑", (await canvas.locator('[data-editorial-id="e5-extra"]').innerText()).includes("原生可视化编辑"));
-    await canvas.locator('[data-editorial-id="e5-extra"]').click();
-    check("E6-B-selection", "画布选择同步模块树", await extra.getAttribute("aria-pressed") === "true");
     // E6-A: exercise the same authored native tree in every trusted theme.
     await page.getByRole("tab", { name: "样式" }).click();
     const originalText = await canvas.locator(".editorial-document").innerText();

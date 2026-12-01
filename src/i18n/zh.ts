@@ -273,14 +273,12 @@ export const zh = {
 
   content: {
     nativeEditorial: {
-      heading: "原生海报文档", description: "完整模块树独立保存，不受六段正文限制。标题块固定在首位；可通过 JSON 编辑嵌套模块、卡片及图表。",
+      heading: "海报内容", description: "点选作品中的模块，或从下方选择；应用修改后保存。切换模块会放弃未应用的修改。",
       upgrade: "升级为原生海报", upgradeHint: "将当前已应用的海报模块转换为独立文档；升级后使用原生编辑器，不再切换为手写笔记。建议先保存副本。",
       upgradeConfirm: "升级为原生海报？转换使用当前已应用的内容。升级后不能直接切回旧笔记编辑器；未应用的编辑不会包含在转换中。",
       upgradeError: "当前内容无法无损转换，或存在未应用的示意图编辑。请先处理这些内容。",
       layoutLocked: "原生海报使用专属版式；重新生成可创建新的笔记。",
-      moveUp: (i: number) => `上移原生模块 ${i}`, moveDown: (i: number) => `下移原生模块 ${i}`,
-      editJson: "编辑模块 JSON", jsonLabel: "原生文档 JSON", jsonHint: "只保存通过结构校验的完整文档；取消或离开不保存未应用的 JSON。",
-      apply: "应用原生文档", cancel: "取消 JSON 编辑", invalid: "文档无效：检查模块类型、唯一 ID、标题、字段及长度限制，原文未改动。",
+      invalid: "修改超出内容或模块限制，原作品未改动。",
       exportRequest: "下载 Agent 发布 JSON", exportHint: "仅在本地下载，不会上传或发布。Agent 可用 v2 预检与发布接口创建分享链接。",
       invalidRequest: "发布数据未通过校验：",
     },

@@ -238,15 +238,9 @@
 .editorial-theme-thumb-cards i + i { border-top-color: var(--editorial-secondary); }
 .editorial-theme-thumb-panel { height: 9px; background: var(--editorial-contrast-bg); border-radius: var(--editorial-panel-radius); }
 
-.native-tree-list { display:grid; gap:8px; min-width:0; }
-.native-tree-node { border:1px solid var(--border); border-radius:6px; padding:6px; min-width:0; }
-.native-tree-row { display:flex; flex-wrap:wrap; gap:4px; }
-.native-tree-row button,.native-tree button { min-height:36px; overflow-wrap:anywhere; }
-.native-tree-row [aria-pressed="true"] { outline:2px solid currentColor; }
-.native-tree-fields { display:grid; gap:8px; padding:8px 0; }
-.native-tree-fields textarea { width:100%; }
-.native-tree-node section { margin-top:8px; padding-left:8px; }
-
-/* Selection is editor-only; use a non-layout-changing outline. */
+.native-item { display: grid; gap: 6px; min-width: 0; }
+.native-editorial-controls select { min-width: 0; max-width: 100%; }
 .native-editor-selected { outline: 2px dashed #5689c7; outline-offset: 2px; }
-@media (max-width: 600px) { .native-tree-row button,.native-tree button { min-height:44px; } }
+@media (max-width: 900px) {
+  .native-actions button, .native-editorial-controls select { min-height: 44px; }
+}

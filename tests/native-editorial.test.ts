@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
-import type { EditorialDocument } from "../shared/editorial.ts";
-import { nativeEditorialNote, editorialText, moveEditorialBlock } from "../shared/native-editorial.ts";
+import { isEditorialDocument, type EditorialDocument } from "../shared/editorial.ts";
+import { nativeEditorialNote, editorialText, editorialBlockText, moveEditorialBlock, editEditorialSiblings, locateEditorialBlock, editorialInsertTypes, newEditorialBlock, copyEditorialBlock } from "../shared/native-editorial.ts";
 import { readDocument, type NoteDocument } from "../shared/document.ts";
 import { validateEditorialPublishRequest, validateEditorialPublishedContent, validatePublishRequest } from "../shared/publishing.ts";
 import { DEFAULT_SETTINGS } from "../shared/settings.ts";
@@ -109,5 +109,37 @@ describe("E5 native editorial persistence and contract", () => {
       expect(viewed.note.editorialDocument).toEqual(malicious);
       expect(viewed.note.sections).toEqual([]);
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe("E6-B lightweight native editing", () => {
+  it("creates valid common modules and avoids all existing IDs", () => {
+    for (const type of editorialInsertTypes) {
+      const added = newEditorialBlock(poster, type);
+      expect(isEditorialDocument({ ...poster, blocks: [...poster.blocks, added] })).toBe(true);
+    }
+    const doc: EditorialDocument = { ...poster, blocks: [...poster.blocks, { id: "block-1-left", type: "paragraph", text: "" }] };
+    expect(newEditorialBlock(doc, "paragraph").id).toBe("block-2");
+  });
+  it("edits a nested leaf without flattening columns or changing unrelated content", () => {
+    const next = editEditorialSiblings(poster, "metric", items => items.map(item => item.type === "metrics" ? { ...item, items: [{ ...item.items[0], value: "14" }] } : item));
+    expect(locateEditorialBlock(next, "metric")?.block).toEqual({ id: "metric", type: "metrics", items: [{ value: "14", label: "Count", detail: "Nested detail" }] });
+    expect(next.blocks[0]).toBe(poster.blocks[0]);
+    expect(locateEditorialBlock(next, "quote")?.block).toBe(locateEditorialBlock(poster, "quote")?.block);
+    expect(moveEditorialBlock(next, "quote", 1)).not.toBe(next);
+    expect(editEditorialSiblings(next, "metric", () => [])).toBe(next);
+    expect(editEditorialSiblings(next, "hero", items => items.slice(1))).toBe(next);
+    expect(editEditorialSiblings(next, "missing", () => [])).toBe(next);
+  });
+  it("duplicates a column with fresh child IDs and preserves diagrams and metadata", () => {
+    const diagram = { id: "diagram", type: "diagram" as const, diagram: { afterSection: 0, template: "right-triangle" as const, params: { legRatio: 1 } } };
+    const original: EditorialDocument = { ...poster, blocks: [...poster.blocks, diagram] };
+    const copy = copyEditorialBlock(original, locateEditorialBlock(original, "columns")!.block);
+    const next = editEditorialSiblings(original, "columns", items => [...items, copy]);
+    expect(isEditorialDocument(next)).toBe(true);
+    expect(next.blocks.length).toBe(original.blocks.length + 1);
+    expect(locateEditorialBlock(next, "diagram")?.block).toBe(diagram);
+    expect(editorialBlockText(copy)).toEqual(editorialBlockText(locateEditorialBlock(original, "columns")!.block));
+    expect(editEditorialSiblings(next, "diagram", items => [...items, diagram])).toBe(next);
   });
 });

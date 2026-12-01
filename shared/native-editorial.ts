@@ -1,4 +1,4 @@
-import { isEditorialDocument, type EditorialBlock, type EditorialDocument, type HeroBlock } from "./editorial.ts";
+import { isEditorialDocument, type EditorialBlock, type EditorialDocument, type EditorialLeaf, type ColumnsBlock, type HeroBlock } from "./editorial.ts";
 import type { NoteStructure } from "./note.ts";
 
 /** Derived metadata, never an alternative editable copy of the block tree. */
@@ -49,12 +49,72 @@ export function nativeEditorialNote(document: EditorialDocument, decoration?: Pi
   };
 }
 
-/** Reorder root blocks without changing stable IDs. The hero stays first. */
+/** Find a visible block and its immediate siblings. Columns cannot nest. */
+export function locateEditorialBlock(document: EditorialDocument, id: string): {
+  block: EditorialBlock; siblings: EditorialBlock[]; parent?: ColumnsBlock; column?: 0 | 1;
+} | undefined {
+  for (const block of document.blocks) {
+    if (block.id === id) return { block, siblings: document.blocks };
+    if (block.type === "columns") {
+      for (const column of [0, 1] as const) {
+        const siblings = block.columns[column];
+        const child = siblings.find(item => item.id === id);
+        if (child) return { block: child, siblings, parent: block, column };
+      }
+    }
+  }
+}
+
+/** Every content or order edit must pass the complete existing document guard. */
+export function editEditorialSiblings(document: EditorialDocument, id: string, edit: (items: EditorialBlock[]) => EditorialBlock[]): EditorialDocument {
+  const at = locateEditorialBlock(document, id);
+  if (!at) return document;
+  const items = edit(at.siblings);
+  if (items === at.siblings) return document;
+  const blocks = at.parent ? document.blocks.map(block => {
+    if (block !== at.parent || block.type !== "columns") return block;
+    const columns: ColumnsBlock["columns"] = [...block.columns];
+    columns[at.column!] = items as EditorialLeaf[];
+    return { ...block, columns };
+  }) : items;
+  const next = { ...document, blocks };
+  return isEditorialDocument(next) ? next : document;
+}
+
+/** The hero stays first; movement is only between immediate siblings. */
 export function moveEditorialBlock(document: EditorialDocument, id: string, delta: -1 | 1): EditorialDocument {
-  const index = document.blocks.findIndex((block) => block.id === id);
-  const target = index + delta;
-  if (index <= 0 || target <= 0 || target >= document.blocks.length) return document;
-  const blocks = [...document.blocks];
-  [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
-  return { ...document, blocks };
+  return editEditorialSiblings(document, id, items => {
+    const index = items.findIndex(block => block.id === id), target = index + delta;
+    if (target < 0 || target >= items.length || items[index].type === "hero" || items[target].type === "hero") return items;
+    const next = [...items]; [next[index], next[target]] = [next[target], next[index]];
+    return next;
+  });
+}
+
+function freshEditorialId(document: EditorialDocument): string {
+  const ids = document.blocks.flatMap(b => b.type === "columns" ? [b.id, ...b.columns.flat().map(c => c.id)] : [b.id]);
+  let i = 1;
+  while (ids.some(id => id === "block-" + i || id.startsWith("block-" + i + "-"))) i++;
+  return "block-" + i;
+}
+
+export const editorialInsertTypes = ["section-header", "paragraph", "card-grid", "metrics", "callout", "quote", "columns"] as const;
+export function newEditorialBlock(document: EditorialDocument, type: typeof editorialInsertTypes[number]): EditorialBlock {
+  const id = freshEditorialId(document);
+  switch (type) {
+    case "section-header": return { id, type, title: "" };
+    case "paragraph": return { id, type, text: "" };
+    case "card-grid": return { id, type, columns: 2, items: [{ title: "", body: "" }, { title: "", body: "" }] };
+    case "metrics": return { id, type, items: [{ label: "", value: "" }] };
+    case "callout": return { id, type, text: "" };
+    case "quote": return { id, type, text: "" };
+    case "columns": return { id, type, ratio: "equal", columns: [[{ id: id + "-left", type: "paragraph", text: "" }], [{ id: id + "-right", type: "paragraph", text: "" }]] };
+  }
+}
+
+export function copyEditorialBlock(document: EditorialDocument, block: EditorialBlock): EditorialBlock {
+  const copy = structuredClone(block);
+  copy.id = freshEditorialId(document);
+  if (copy.type === "columns") copy.columns.forEach((column, i) => column.forEach((child, j) => { child.id = copy.id + "-" + i + "-" + j; }));
+  return copy;
 }
