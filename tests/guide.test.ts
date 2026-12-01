@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDE_CONTENT, getGuideExamples, type GuideLocale } from "../shared/guide.ts";
+import { V2_BLOCK_TITLE_GUIDANCE } from "../shared/editorial.ts";
 import { validateEditorialPublishRequest, validatePublishRequest } from "../shared/publishing.ts";
 import { llmsTxt, openApiSpec } from "../worker/openapi.ts";
 import { guidePage } from "../worker/pages.ts";
@@ -95,6 +96,67 @@ describe("copyable guide examples", () => {
   });
 });
 
+
+describe("v2 block title guidance", () => {
+  const required = ["hero", "section-header"];
+  const optional = ["callout", "card-grid"];
+  const forbidden = ["columns", "comparison", "diagram", "divider", "metrics", "paragraph", "quote", "steps"];
+
+  it("keeps the bilingual guide, llms.txt and OpenAPI aligned with every block schema", () => {
+    const schema = openApiSpec().components.schemas.EditorialDocument.properties!.blocks;
+    const branches = [...schema.prefixItems!, ...schema.items!.oneOf!];
+    const blockType = (branch: typeof branches[number]) => branch.properties!.type.const;
+    expect(branches.map(blockType).sort()).toEqual([...required, ...optional, ...forbidden].sort());
+    expect(branches.filter(branch => branch.required!.includes("title")).map(blockType).sort()).toEqual(required);
+    expect(branches.filter(branch => Object.hasOwn(branch.properties!, "title") && !branch.required!.includes("title")).map(blockType).sort()).toEqual(optional);
+    expect(branches.filter(branch => !Object.hasOwn(branch.properties!, "title")).map(blockType).sort()).toEqual(forbidden);
+    expect(schema.description).toContain(V2_BLOCK_TITLE_GUIDANCE.en);
+    expect(llmsTxt(ORIGIN)).toContain(V2_BLOCK_TITLE_GUIDANCE.en);
+    for (const locale of ["zh", "en"] as const) {
+      expect(GUIDE_CONTENT[locale].agents.rules.some(rule => rule.body === V2_BLOCK_TITLE_GUIDANCE[locale])).toBe(true);
+      expect(guidePage(ORIGIN, locale).body).toContain(V2_BLOCK_TITLE_GUIDANCE[locale]);
+      const payload = JSON.parse(getGuideExamples(ORIGIN, locale, 2).json);
+      expect(payload.document.blocks.slice(1, 3).map((block: { type: string }) => block.type)).toEqual(["section-header", "steps"]);
+      expect(validateEditorialPublishRequest(payload).ok).toBe(true);
+    }
+  });
+
+  it("accepts all native blocks and reports unknown block titles at their exact paths", () => {
+    const card = { title: "Item", body: "Body" };
+    const blocks = [
+      { id: "h", type: "hero", title: [{ text: "Title" }] },
+      { id: "sh", type: "section-header", title: "Section" },
+      { id: "p", type: "paragraph", text: "Body" },
+      { id: "c", type: "columns", ratio: "equal", columns: [
+        [{ id: "left", type: "paragraph", text: "Left" }],
+        [{ id: "right", type: "section-header", title: "Right" }],
+      ] },
+      { id: "cg", type: "card-grid", columns: 2, title: "Cards", items: [card] },
+      { id: "s", type: "steps", items: [card] },
+      { id: "m", type: "metrics", items: [{ label: "Sample", value: "100" }] },
+      { id: "cmp", type: "comparison", items: [card, card] },
+      { id: "cl", type: "callout", title: "Note", text: "Body" },
+      { id: "q", type: "quote", text: "Quote" },
+      { id: "d", type: "diagram", diagram: { afterSection: 0, template: "right-triangle", params: { legRatio: 1 } } },
+      { id: "div", type: "divider" },
+    ];
+    const request = { schemaVersion: 2, document: { kind: "editorial", schemaVersion: 1, language: "en", blocks } };
+    expect(validateEditorialPublishRequest(request)).toEqual({ ok: true, value: request });
+    const invalid = { ...request, document: { ...request.document, blocks: blocks.map(block =>
+      forbidden.includes(block.type) ? { ...block, title: "Unexpected" } : block) } };
+    const result = validateEditorialPublishRequest(invalid);
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("Expected unknown fields to be rejected");
+    expect(result.issues.map(({ path, code }) => ({ path, code }))).toEqual(blocks.flatMap((block, index) =>
+      forbidden.includes(block.type) ? [{ path: `document.blocks[${index}].title`, code: "UNKNOWN_FIELD" }] : []));
+    const withoutOptionalTitles = { ...request, document: { ...request.document, blocks: blocks.map(block => {
+      if (!optional.includes(block.type)) return block;
+      const { title: _title, ...rest } = block;
+      return rest;
+    }) } };
+    expect(validateEditorialPublishRequest(withoutOptionalTitles).ok).toBe(true);
+  });
+});
 
 describe("U4 agent documentation", () => {
   it.each(["zh", "en"] as const)("validates and publishes identical native %s JSON with v2 endpoints", locale => {

@@ -15,6 +15,12 @@ export const EDITORIAL_LIMITS = {
   heading: 120, body: 900, cardBody: 600, short: 120, cards: 8,
 } as const;
 
+/** Agent-facing explanation of the native block contract (not v1 presentation roles). */
+export const V2_BLOCK_TITLE_GUIDANCE = {
+  zh: "只有 hero、section-header、card-grid、callout 接受块级 title：hero 必填，为 1–8 个 text/tone 分段（tone 可省略，或为 ink/accent）；section-header 必填字符串；card-grid、callout 的 title 为可选字符串。steps、comparison、card-grid 的条目标题使用 items[].title，metrics 使用 items[].label。其他模块需要章节标题时，在前面插入 section-header，不要添加 title。v2 双栏使用 columns、ratio（equal / 1:2 / 2:1）和包含两组叶子模块的 columns 数组；intro、columns-1-2、columns-2-1 仅为 v1 presentation 标注，不是 v2 block 类型。契约外字段返回 HTTP 422（UNKNOWN_FIELD），按 error.issues 中的 path、code、message 修正，不会静默丢弃。",
+  en: "Only hero, section-header, card-grid and callout accept block-level title: hero requires 1–8 text/tone runs (tone is optional: ink or accent); section-header requires a string; card-grid and callout accept an optional string. Use items[].title for individual steps, comparison items and cards, and items[].label for metrics. Insert a section-header before any other block that needs a section heading; do not add title to that block. V2 columns use type columns, ratio (equal / 1:2 / 2:1), and a columns array containing two arrays of leaf blocks. intro, columns-1-2 and columns-2-1 are v1 presentation roles, not v2 block types. Unknown fields return HTTP 422 (UNKNOWN_FIELD); correct them using path, code and message in error.issues. They are never silently dropped.",
+} as const;
+
 type BlockBase = { id: string };
 export type TitleRun = { text: string; tone?: "ink" | "accent" };
 export type HeroBlock = BlockBase & {
