@@ -2,7 +2,8 @@ import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type { DoodleSpec } from "../../../shared/doodle.ts";
 import type { NoteStructure } from "../../../shared/note.ts";
 import type { Settings } from "../../../shared/settings.ts";
-import { byId, PAGE_SIZES, usedFamilies } from "../../config/appearance.ts";
+import { byId, PAGE_SIZES } from "../../config/appearance.ts";
+import { resolveCanvasAppearance } from "../../../shared/editorial-theme.ts";
 import { ensureFontsLoaded } from "../../export/fontEmbed.ts";
 import { loadFontCss } from "../../fonts.ts";
 import { fitNote, fitNoteTitle, measureNoteOverflow, type FitResult } from "../../lib/note-fit.ts";
@@ -72,7 +73,7 @@ export function useNoteFit(
     const run = async () => {
       try {
         await waitForFonts(
-          usedFamilies(settings.zhFont, settings.enFont),
+          resolveCanvasAppearance(settings).families,
           `${node.textContent ?? ""}${GENERATED_CHARS}`,
           controller.signal,
           attempt > 0,

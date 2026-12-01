@@ -1,4 +1,5 @@
 import { codePointsOf, normalizeFamily, parseUnicodeRange, rangesIntersect } from "../lib/unicode-range.ts";
+import { fontLoadWeights } from "../../shared/editorial-theme.ts";
 
 /**
  * 导出图片时，浏览器在隔离环境中渲染 SVG foreignObject，必须把字体以 data URL 形式内嵌。
@@ -143,7 +144,10 @@ async function toDataUrl(url: string): Promise<string> {
 export async function ensureFontsLoaded(families: string[], text: string, options: { retryFailed?: boolean } = {}): Promise<void> {
   if (!("fonts" in document)) return;
   if (options.retryFailed) resetFailedFontFaces(families, text);
-  await Promise.all(families.map((family) => document.fonts.load(`20px "${family}"`, text)));
+  await Promise.all(families.flatMap((family) => fontLoadWeights(family).map(async (weight) => {
+    const faces = await document.fonts.load(`${weight === 400 ? "" : weight + " "}20px "${family}"`, text);
+    if (fontLoadWeights(family).length > 1 && !faces.length && text.trim()) throw new Error(`Missing print font: ${family}`);
+  })));
   await document.fonts.ready;
 }
 

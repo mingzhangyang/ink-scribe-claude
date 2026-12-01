@@ -14,7 +14,7 @@ function stripWoffFallback(): Plugin {
     name: "ink-scribe:strip-woff-fallback",
     enforce: "pre",
     transform(code, id) {
-      if (!/@fontsource[\\/].+\.css(\?.*)?$/.test(id)) return null;
+      if (!/@fontsource(?:-variable)?[\\/].+\.css(\?.*)?$/.test(id)) return null;
       return {
         code: code.replace(/,\s*url\([^)]+\.woff\)\s*format\(['"]woff['"]\)/g, ""),
         map: null,

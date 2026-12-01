@@ -12,7 +12,11 @@ import "@fontsource/caveat/400.css";
 import "@fontsource/patrick-hand/400.css";
 import "@fontsource/indie-flower/400.css";
 
+import { EDITORIAL_FONTS } from "../shared/editorial-theme.ts";
+
 const LAZY_FONT_CSS: Record<string, () => Promise<unknown>> = {
+  [EDITORIAL_FONTS.serif]: () => import("@fontsource-variable/noto-serif-sc"),
+  [EDITORIAL_FONTS.sans]: () => import("@fontsource-variable/noto-sans-sc"),
   "Long Cang": () => import("@fontsource/long-cang/400.css"),
   "Ma Shan Zheng": () => import("@fontsource/ma-shan-zheng/400.css"),
   "ZCOOL KuaiLe": () => import("@fontsource/zcool-kuaile/400.css"),

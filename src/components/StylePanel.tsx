@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { STYLES } from "../../shared/options.ts";
+import { EDITORIAL_THEMES, type EditorialThemeId } from "../../shared/editorial-theme.ts";
 import { DOODLE_THEMES, type DoodleTheme } from "../../shared/themes.ts";
 import { ACCENTS, EN_FONTS, INKS, PAGE_SIZES, PAPERS, ZH_FONTS, type EnFontId, type PageSizeId, type ZhFontId } from "../config/appearance.ts";
 import { useT } from "../i18n/index.ts";
@@ -41,6 +42,8 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
   const aiDoodle = useNoteStore((s) => s.aiDoodle);
   const set = (patch: Partial<Settings>) => setSettings(patch);
   const t = useT();
+  const editorial = settings.layout === "editorial";
+  const customPaper = !editorial || settings.editorialTheme === "custom";
 
   return (
     <div className="panel-body">
@@ -68,7 +71,17 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
         </div>
       </fieldset>
 
-      <fieldset className="field">
+      {editorial ? (
+        <label className="field">
+          <span>{t.style.editorialTheme}</span>
+          <select aria-label={t.style.editorialTheme} value={settings.editorialTheme} onChange={(e) => set({ editorialTheme: e.target.value as EditorialThemeId })}>
+            {EDITORIAL_THEMES.map((theme) => <option key={theme} value={theme}>{t.style.editorialThemes[theme]}</option>)}
+          </select>
+          <small className="hint">{t.style.editorialThemeHint}</small>
+        </label>
+      ) : null}
+
+      {customPaper ? <fieldset className="field">
         <legend>{t.style.paper}</legend>
         <div className="swatch-group paper-swatch-grid" role="radiogroup" aria-label={t.style.paper}>
           {PAPERS.map((paper) => (
@@ -86,7 +99,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
             </button>
           ))}
         </div>
-      </fieldset>
+      </fieldset> : null}
 
       <label className="field">
         <span>{t.style.pageSize}</span>
@@ -107,7 +120,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
         </select>
       </label>
 
-      <div className="field-row">
+      {editorial ? <p className="hint">{t.style.editorialTypography}</p> : <div className="field-row">
         <label className="field">
           <span>{t.style.zhFont}</span>
           <select value={settings.zhFont} onChange={(e) => set({ zhFont: e.target.value as ZhFontId })}>
@@ -128,7 +141,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
             ))}
           </select>
         </label>
-      </div>
+      </div>}
 
       <Range label={t.style.fontSize} value={settings.fontSize} min={12} max={28} step={0.5} format={(v) => `${v}px`} onChange={(v) => set({ fontSize: v })} />
       <Range label={t.style.lineHeight} value={settings.lineHeight} min={1.3} max={2.4} step={0.05} format={(v) => v.toFixed(2)} onChange={(v) => set({ lineHeight: v })} />
@@ -142,7 +155,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
         onChange={(v) => set({ letterSpacing: v })}
       />
 
-      <fieldset className="field">
+      {customPaper ? <fieldset className="field">
         <legend>{t.style.ink}</legend>
         <div className="swatch-group" role="radiogroup" aria-label={t.style.inkLabel}>
           {INKS.map((ink) => (
@@ -159,7 +172,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
             />
           ))}
         </div>
-      </fieldset>
+      </fieldset> : null}
 
       <fieldset className="field">
         <legend>{t.style.accent}</legend>
@@ -185,7 +198,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
       </fieldset>
 
       <Range
-        label={t.style.naturalness}
+        label={editorial ? t.style.editorialDecorationVariation : t.style.naturalness}
         value={settings.naturalness}
         min={0}
         max={1}
@@ -193,14 +206,14 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
         format={(v) => `${Math.round(v * 100)}%`}
         onChange={(v) => set({ naturalness: v })}
       />
-      <div className="handwriting-style-action">
+      {!editorial ? <div className="handwriting-style-action">
         <button type="button" className="btn btn-small btn-secondary"
           onClick={() => set(nextHandwritingStyle(settings))}
           title={t.style.reseedHint}>
           {t.style.reseed}
         </button>
         <span className="hint">{t.style.reseedHint}</span>
-      </div>
+      </div> : null}
 
       <fieldset className="field">
         <legend>{t.style.doodle}</legend>

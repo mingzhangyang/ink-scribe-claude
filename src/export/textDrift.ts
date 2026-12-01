@@ -30,7 +30,7 @@ export const DRIFT_TOLERANCE = 0.75;
 const MAX_PLAUSIBLE_DRIFT = 0.5;
 const INHERITED_TEXT_PROPERTIES = [
   "font-family", "font-weight", "font-style", "font-synthesis", "font-kerning", "font-feature-settings",
-  "font-variant-ligatures", "text-rendering", "-webkit-font-smoothing",
+  "font-variant-ligatures", "font-variant-numeric", "font-variation-settings", "text-rendering", "-webkit-font-smoothing",
 ];
 
 const roundSize = (size: number) => Math.round(size * 100) / 100;
@@ -120,8 +120,10 @@ function tag(element: HTMLElement, base: number, compensation: number): void {
 type ProbeRow = { size: number; count: number; row: HTMLElement; marker: HTMLElement };
 
 function buildProbe(snapshot: HTMLElement, groups: TextGroup[], sizes: number[], compensation: DriftBySize): { container: HTMLElement; rows: ProbeRow[] } {
-  const characters = graphemes(snapshot.textContent ?? "").filter((character) => /\S/.test(character));
-  const perCharacter = snapshot.querySelector(".j") !== null;
+  const editorial = snapshot.classList.contains("layout-editorial");
+  const characters = graphemes(editorial ? groups.map((group) => group.element.textContent ?? "").join("") : snapshot.textContent ?? "")
+    .filter((character) => /\S/.test(character));
+  const perCharacter = editorial ? groups.some((group) => group.element.querySelector(".j")) : snapshot.querySelector(".j") !== null;
   const container = document.createElement("div");
   container.setAttribute("aria-hidden", "true");
   container.setAttribute("inert", "");
@@ -215,6 +217,29 @@ async function probeDrift(snapshot: HTMLElement, groups: TextGroup[], sizes: num
 export async function correctTextDrift(snapshot: HTMLElement, fontCss: string): Promise<boolean> {
   const groups = textGroups(snapshot);
   if (!groups.length || !(snapshot.textContent ?? "").trim()) return false;
+  if (!snapshot.classList.contains("layout-editorial")) return correctGroupDrift(snapshot, groups, fontCss);
+
+  // Serif body text, bold display type, and sans labels cannot share a drift
+  // estimate. Probe each actual typography role, keeping legacy behavior intact.
+  const roles = new Map<string, TextGroup[]>();
+  for (const group of groups) {
+    if (!(group.element.textContent ?? "").trim()) continue;
+    const style = getComputedStyle(group.element);
+    const key = [style.fontFamily, style.fontWeight, style.fontStyle, style.fontVariantNumeric,
+      style.fontFeatureSettings, style.fontKerning, style.fontVariantLigatures, style.fontVariationSettings,
+      style.fontSynthesis, group.base].join("|");
+    const bucket = roles.get(key) ?? [];
+    bucket.push(group);
+    roles.set(key, bucket);
+  }
+  let residual = false;
+  for (const bucket of roles.values()) {
+    if (await correctGroupDrift(snapshot, bucket, fontCss)) residual = true;
+  }
+  return residual;
+}
+
+async function correctGroupDrift(snapshot: HTMLElement, groups: TextGroup[], fontCss: string): Promise<boolean> {
   const weight = new Map<number, number>();
   for (const group of groups) weight.set(group.size, (weight.get(group.size) ?? 0) + (group.element.textContent?.length ?? 0));
   const sizes = [...weight].sort((a, b) => b[1] - a[1]).slice(0, MAX_PROBE_SIZES).map(([size]) => size);
