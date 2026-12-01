@@ -13,7 +13,7 @@
 | 输入 | 点击“撰写”在弹窗中输入（宽屏按钮位于顶栏菜单左侧；手机上按钮固定在屏幕底部，以底部抽屉展开），生成后自动收起，画布占据主区域；⌘ / Ctrl + Enter 直接生成；手机上可按住抽屉标题栏下滑收起，软键盘弹出时抽屉自动抬到键盘上方；中英文文本，模板：通用整理 / 读书摘抄 / 会议纪要 / 课程总结 / 思想碎片；输出语言（跟随原文 / 中文 / English；跟随原文时由模型按原文的语言输出，非中文原文得到中文笔记时会要求模型修复）；详略（精简 / 标准 / 详细） |
 | 上传文件 | 支持 TXT / Markdown（自动识别 UTF-8、UTF-16、GBK 编码）、HTML（去除脚本与导航）、Word .docx、文字型 PDF；点击上传，或把文件拖到原文弹窗或编辑页任意位置（自动打开原文弹窗）。文件在浏览器本地解析，只有提取出的文字会用于整理；文字超出上限时可一键截取。扫描件 / 图片 PDF 与旧版 .doc 暂不支持，会给出明确提示 |
 | AI 整理 | `POST /api/structure` 返回经过校验的 `NoteStructure`（标题、线索、段落、重点词、总结、插图建议） |
-| 版式 | 混合康奈尔手账（默认）、经典康奈尔、自由手账、简约手札 |
+| 版式 | 混合康奈尔手账（默认）、经典康奈尔、自由手账、简约手札、杂志海报（E1：基于原笔记结构的模块化排版） |
 | 纸张 | 方格纸、横线本、点阵纸、象牙白纸、纹理纸、牛皮纸、复古羊皮纸、雾蓝棉纸；页面 A4 / 3:4 / 1:1 / 长图 |
 | 字体与墨水 | 5 款中文手写字体 + 4 款英文手写字体（均为 OFL），字号 / 行距 / 字距；碳素黑、钢笔蓝、复古棕、黛绿、波尔多红；三种荧光笔色 |
 | 自然手写感 | 逐字基线浮动、墨色深浅、段落微旋转，幅度可调且可复现（同一笔记预览与导出一致）；“换一种笔迹” |
@@ -57,7 +57,7 @@ npm run dev
 | `npm run deploy` | 构建并通过 `wrangler deploy` 发布 |
 | `npm run typecheck` | TypeScript 项目引用全量类型检查 |
 | `npm test` | Vitest 单元测试（契约校验、Worker API、AI 输出解析、排版工具等） |
-| `npm run test:e2e` | 浏览器验收测试：以 mock 模式构建并在本地 workerd 预览，用 Playwright 验证文件上传、生成、样式、贴纸、导出、剪贴板、注入防护、错误提示、agent 预检与发布、四种版式长内容、图库、使用说明、政策页面、导航菜单、界面语言与主题、原文弹窗、移动端底部抽屉（软键盘避让、下滑关闭）、拖入文件与快捷键。会覆盖 `dist/`，部署前请重新 `npm run build`；首次运行需 `npx playwright install chromium`，或用 `PLAYWRIGHT_CHROMIUM_PATH` 指定本机 Chromium |
+| `npm run test:e2e` | 浏览器验收测试：以 mock 模式构建并在本地 workerd 预览，用 Playwright 验证文件上传、生成、样式、贴纸、导出、剪贴板、注入防护、错误提示、agent 预检与发布、五种版式长内容、图库、使用说明、政策页面、导航菜单、界面语言与主题、原文弹窗、移动端底部抽屉（软键盘避让、下滑关闭）、拖入文件与快捷键。会覆盖 `dist/`，部署前请重新 `npm run build`；首次运行需 `npx playwright install chromium`，或用 `PLAYWRIGHT_CHROMIUM_PATH` 指定本机 Chromium |
 | `npm run db:migrate` / `npm run db:migrate:remote` | 应用 D1 迁移（本地 / 线上） |
 | `npm run keys -- create --name … [--remote]` | 发放 API 密钥（另有 `list`、`revoke`），见 [docs/publishing.md](docs/publishing.md) |
 | `npm run eval:models` | 对候选 Workers AI 模型做质量 / 延迟 / 成本评测，见 [docs/model-evaluation.md](docs/model-evaluation.md) |
@@ -140,6 +140,7 @@ docs/        API、部署、模型评测、字体与导出说明
 - [品牌资源、SEO 与 GEO](docs/seo.md)
 - [Workers AI 模型选择与评测](docs/model-evaluation.md)
 - [字体、导出与浏览器兼容](docs/fonts-and-export.md)
+- [杂志海报：模块化排版引擎 E1](docs/editorial.md)
 - [安装与离线（PWA）](docs/pwa.md)
 - [首次创作体验、统计口径与报告](docs/first-creation.md)
 

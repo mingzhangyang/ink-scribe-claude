@@ -208,6 +208,19 @@ const look = await page.evaluate(() => {
   return { cls: el.className, ink: el.style.getPropertyValue("--ink") };
 });
 check("F1", "切换纸张/墨水/版式即时生效", look.cls.includes("paper-kraft") && look.cls.includes("layout-classic-cornell") && look.ink === "#451A03", JSON.stringify(look));
+await page.getByRole("radio", { name: /杂志海报/ }).click();
+await waitForNoteReady(page);
+const editorial = await page.locator(".note-page").evaluate((el) => ({
+  layout: el.className, hero: el.querySelectorAll('[data-editorial-block="hero"]').length,
+  cards: el.querySelectorAll('[data-editorial-block="card-grid"]').length,
+  paragraphs: el.querySelectorAll('[data-editorial-block="paragraph"]').length,
+}));
+check("F-editorial", "杂志海报使用独立模块渲染", editorial.layout.includes("layout-editorial") &&
+  editorial.hero === 1 && editorial.cards === 1 && editorial.paragraphs > 0, JSON.stringify(editorial));
+await page.getByRole("radio", { name: /经典康奈尔/ }).click();
+await waitForNoteReady(page);
+check("F-editorial-back", "切回旧版式保持原始笔记", await page.locator(".layout-classic-cornell .note-title").count() === 1 &&
+  await page.locator(".editorial-document").count() === 0);
 // Verify exactly two rows of four swatches across desktop, narrow sidebar and phone.
 const paperGridAtWidths = [];
 for (const width of [1600, 1024, 375]) {
@@ -1120,7 +1133,7 @@ if (process.env.E2E_API_KEY) {
   const expectedText = [...denseNote.cues.map((cue) => cue.note), ...denseNote.sections.map((section) => section.content), denseNote.summary];
   const ids = [];
 
-  for (const layout of ["hybrid-cornell", "classic-cornell", "free-journal", "minimal"]) {
+  for (const layout of ["hybrid-cornell", "classic-cornell", "free-journal", "minimal", "editorial"]) {
     const response = await p12.request.post(`${URL}api/v1/notes`, {
       headers: auth,
       data: {

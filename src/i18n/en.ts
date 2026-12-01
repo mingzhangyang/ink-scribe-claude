@@ -67,12 +67,14 @@ export const en: Messages = {
       "classic-cornell": "Classic Cornell",
       "free-journal": "Free-form journal",
       minimal: "Minimal",
+      editorial: "Editorial poster",
     },
     layoutHints: {
       "hybrid-cornell": "Cues left · notes center · sticky note below",
       "classic-cornell": "Classic three panes, great for self-testing",
       "free-journal": "Playful card collage",
       minimal: "Single column, calm and airy",
+      editorial: "Sections · knowledge cards · callouts",
     },
     papers: {
       grid: "Grid",

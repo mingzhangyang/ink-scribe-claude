@@ -985,6 +985,10 @@ input[type="range"] {
   background: #fde68a;
 }
 
+.thumb-editorial i:nth-child(1) { left: 20%; top: 12%; width: 60%; height: 12%; background: #c47742; }
+.thumb-editorial i:nth-child(2) { left: 8%; top: 34%; width: 84%; height: 36%; background: repeating-linear-gradient(to right, #e7d3bc 0 23%, transparent 23% 26%); }
+.thumb-editorial i:nth-child(3) { left: 8%; top: 78%; width: 84%; height: 12%; background: #64748b; }
+
 .swatch-group {
   display: flex;
   flex-wrap: wrap;

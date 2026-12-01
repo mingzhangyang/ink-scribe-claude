@@ -20,6 +20,7 @@ const STYLE_GUIDE: Record<NoteStyle, string> = {
   "classic-cornell": "版式为经典康奈尔笔记：cues 优先写成用于复习的提问或关键词（keyword 不超过 24 字），note 简要指向答案。",
   "free-journal": "版式为自由手账：段落可以更短小活泼，每段配一个简短 heading；cues 写 3–5 个标签式短词。",
   minimal: "版式为简约手札：段落精炼，cues 只写 3–4 个最重要的关键词。",
+  editorial: "版式为杂志海报：保留明确的章节标题，线索为独立简短卡片，总结为核心观点；仍输出原有 NoteStructure，不编造数据或步骤。",
 };
 
 const DETAIL_GUIDE: Record<Detail, { sections: string; chars: number }> = {

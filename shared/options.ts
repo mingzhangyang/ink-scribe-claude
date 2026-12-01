@@ -35,7 +35,7 @@ export const LANGUAGE_LABELS: Record<Language, string> = {
   en: "English",
 };
 
-export const STYLES = ["hybrid-cornell", "classic-cornell", "free-journal", "minimal"] as const;
+export const STYLES = ["hybrid-cornell", "classic-cornell", "free-journal", "minimal", "editorial"] as const;
 export type NoteStyle = (typeof STYLES)[number];
 
 export const STYLE_LABELS: Record<NoteStyle, string> = {
@@ -43,6 +43,7 @@ export const STYLE_LABELS: Record<NoteStyle, string> = {
   "classic-cornell": "经典康奈尔",
   "free-journal": "自由手账",
   minimal: "简约手札",
+  editorial: "杂志海报",
 };
 
 export const DETAILS = ["concise", "standard", "detailed"] as const;

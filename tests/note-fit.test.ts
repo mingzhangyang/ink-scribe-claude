@@ -89,6 +89,7 @@ describe("near-fitting handwritten titles", () => {
     lineWidths?: number[];
     fragments?: Array<[number, number, number]>;
     previewScale?: number;
+    editorial?: boolean;
   };
 
   function titleHarness(initialAvailable: number, intrinsicWidth: number, options: TitleHarnessOptions = {}) {
@@ -145,7 +146,13 @@ describe("near-fitting handwritten titles", () => {
       querySelector: (selector: string) => selector === "[data-fit-text]" && !options.noMeasuredText ? text : null,
     };
     vi.stubGlobal("getComputedStyle", () => ({ fontSize: `${baseSize}px` }));
-    const page = { querySelector: (selector: string) => selector === ".note-title" ? title : null } as unknown as HTMLElement;
+    const page = {
+      querySelector: (selector: string) => {
+        if (selector === ".note-title") return title;
+        if (selector === ".note-title:not(.editorial-title)" && !options.editorial) return title;
+        return null;
+      },
+    } as unknown as HTMLElement;
     return { page, title, style, size, width, intrinsicWidth, baseSize, setAvailable: (w: number) => { available = w; } };
   }
 
@@ -155,6 +162,14 @@ describe("near-fitting handwritten titles", () => {
     expect(h.size()).toBeLessThan(h.baseSize);
     expect(h.intrinsicWidth * h.size() / h.baseSize).toBeLessThanOrEqual(h.width() + 1e-7);
   }
+
+  it("leaves editorial title typography and wrapping untouched", () => {
+    const h = titleHarness(558, 632, { editorial: true });
+    h.style.fontSize = "39px";
+    fitNoteTitle(h.page);
+    expect(h.style.fontSize).toBe("39px");
+    expect(h.title.attributes.has("data-single-line")).toBe(false);
+  });
 
   it("keeps a near-fitting Chinese title on one line without shrinking the rest", () => {
     const h = titleHarness(558, 632);
