@@ -83,6 +83,8 @@ const ROUTES: Route[] = [
         jsonResponse({ ...openApiSpec(), servers: [{ url: origin }] }, 200, { "Cache-Control": "public, max-age=300" }),
     },
   },
+  { name: "/api/v2/notes", pattern: /^\/api\/v2\/notes$/, access: "agent", methods: { POST: handleCreateNote } },
+  { name: "/api/v2/notes/validate", pattern: /^\/api\/v2\/notes\/validate$/, access: "agent", methods: { POST: handleValidateNote } },
   { name: "/api/v1/notes", pattern: /^\/api\/v1\/notes$/, access: "agent", methods: { POST: handleCreateNote, GET: handleListNotes } },
   { name: "/api/v1/notes/validate", pattern: /^\/api\/v1\/notes\/validate$/, access: "agent", methods: { POST: handleValidateNote } },
   {

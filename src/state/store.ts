@@ -98,12 +98,12 @@ export const useNoteStore = create<State>()(
 
       setLibraryLink: (link) => set({ libraryLink: link }),
       loadDocument: (document, link) =>
-        set((s) => ({ ...document, libraryLink: link, generatedFrom: document.generatedFrom ?? document.input.text, meta: null, status: "idle", error: null,
+        set((s) => ({ ...document, settings: document.note?.editorialDocument ? { ...document.settings, layout: "editorial" } : document.settings, libraryLink: link, generatedFrom: document.generatedFrom ?? document.input.text, meta: null, status: "idle", error: null,
           selectedStickerId: null, noteSerial: s.noteSerial + 1, documentSerial: s.documentSerial + 1,
           diagramUndo: [], diagramRedo: [], diagramTransaction: null })),
       setInput: (patch) => set((s) => ({ input: { ...s.input, ...patch } })),
-      setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
-      resetSettings: () => set({ settings: DEFAULT_SETTINGS }),
+      setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch, ...(s.note?.editorialDocument ? { layout: "editorial" as const } : {}) } })),
+      resetSettings: () => set((s) => ({ settings: s.note?.editorialDocument ? { ...DEFAULT_SETTINGS, layout: "editorial" } : DEFAULT_SETTINGS })),
       startLoading: () => set({ status: "loading", error: null }),
       setResult: (note, meta, source, from) =>
         set((s) => ({
@@ -124,7 +124,7 @@ export const useNoteStore = create<State>()(
           // A published note has no source text; never carry an unrelated editor input into it.
           input: { ...s.input, text: "" },
           note,
-          settings,
+          settings: note.editorialDocument ? { ...settings, layout: "editorial" } : settings,
           stickers,
           aiDoodle: doodle,
           noteSerial: s.noteSerial + 1,

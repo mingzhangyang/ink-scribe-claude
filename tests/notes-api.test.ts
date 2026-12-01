@@ -486,7 +486,7 @@ describe("reading, gallery and management", () => {
     expect(schema.properties.visibility.enum).toEqual(["unlisted"]);
     expect(schema.properties.note.properties.sections.items.properties.content.maxLength).toBe(900);
     const versions = body!.components.schemas.PublishedNote.allOf[1].oneOf;
-    expect(versions.map((version: any) => version.properties.schemaVersion.const)).toEqual([1, 0]);
+    expect(versions.map((version: any) => version.properties.schemaVersion.const)).toEqual([1, 0, 2]);
     expect(versions[0].properties.settings.$ref).toBe("#/components/schemas/Settings");
     expect(versions[1].properties.settings.$ref).toBe("#/components/schemas/LegacySettings");
     expect(body!.components.schemas.Settings.properties.doodleMode.enum).not.toContain("ai");
@@ -667,5 +667,105 @@ describe("publish lease fencing", () => {
     await claimPublish(env.DB!, "key_owner", "lease", "original", 0);
     const next = await claimPublish(env.DB!, "key_owner", "lease", "changed", 120_001);
     expect("existing" in next && next.existing.request_hash).toBe("original");
+  });
+});
+
+describe("native editorial publication v2", () => {
+  const document = { kind: "editorial", schemaVersion: 1, language: "en",
+    blocks: [
+      { id: "hero", type: "hero", title: [{ text: "Native poster" }] },
+      ...Array.from({ length: 8 }, (_, i) => ({ id: "p" + i, type: "paragraph", text: "Paragraph " + i })),
+      { id: "columns", type: "columns", ratio: "1:2", columns: [
+        [{ id: "metric", type: "metrics", items: [{ value: "12", label: "Count", detail: "Metric detail" }] }],
+        [{ id: "q", type: "quote", text: "Quotation", attribution: "Author" }],
+      ] },
+    ],
+  };
+  const body = { schemaVersion: 2, document };
+  it("validates, stores only the native document, replays and reads it without AI", async () => {
+    const preflight = await call(request("POST", "/api/v2/notes/validate", { body, key: null }));
+    expect(preflight.response.status).toBe(200);
+    expect(preflight.body!.schemaVersion).toBe(2);
+    const options = { body, key: null, headers: { "Idempotency-Key": "native-1" } };
+    const first = await call(request("POST", "/api/v2/notes", options));
+    expect(first.response.status).toBe(201);
+    expect(first.body!.document).toEqual(document);
+    expect(first.body!.note).toBeUndefined();
+    expect(first.body!.schemaVersion).toBe(2);
+    expect(first.body!.settings.layout).toBe("editorial");
+    expect(first.body!.visibility).toBe("unlisted");
+    const stored = await env.DB!.prepare("SELECT note_json, schema_version FROM notes WHERE id = ?").bind(first.body!.id).first<{note_json: string; schema_version: number}>();
+    expect(JSON.parse(stored!.note_json)).toEqual(document);
+    expect(stored!.schema_version).toBe(1);
+    const replay = await call(request("POST", "/api/v2/notes", options));
+    expect(replay.response.status).toBe(200);
+    expect(replay.body!.document).toEqual(document);
+    expect(replay.body!.manageToken).toBeUndefined();
+    expect((await call(request("POST", "/api/v1/notes", options))).response.status).toBe(422);
+    const view = await call(request("GET", "/api/notes/" + first.body!.id, { key: null }));
+    expect(view.body!.document).toEqual(document);
+    expect(env.AI.run).not.toHaveBeenCalled();
+    const removed = await call(request("DELETE", "/api/v1/notes/" + first.body!.id, { key: null, headers: { "X-Manage-Token": first.body!.manageToken } }));
+    expect(removed.response.status).toBe(204);
+  });
+  it("retains gallery privacy and lets authenticated publishers list public native posters", async () => {
+    const denied = await call(request("POST", "/api/v2/notes", { key: null, body: { ...body, visibility: "public" } }));
+    expect(denied.response.status).toBe(422);
+    const created = await call(request("POST", "/api/v2/notes", { body: { ...body, visibility: "public" } }));
+    expect(created.response.status).toBe(201);
+    const gallery = await call(request("GET", "/api/gallery", { key: null }));
+    expect(gallery.body!.items).toContainEqual(expect.objectContaining({ id: created.body!.id, layout: "editorial", title: "Native poster" }));
+  });
+  it("rejects invisible highlights at root and nested paths before writing", async () => {
+    const invalid = { ...body, document: { ...document, blocks: [document.blocks[0],
+      { id: "root", type: "paragraph", text: "alpha beta", highlights: ["alpha beta", "beta", "missing", ""] },
+      { id: "columns", type: "columns", ratio: "equal", columns: [
+        [{ id: "left", type: "paragraph", text: "- Alpha\nBeta", highlights: ["alpha", "ALPHA", "- Alpha", "Alpha\nBeta"] }],
+        [{ id: "right", type: "paragraph", text: "gamma", highlights: ["missing"] }],
+      ] },
+    ] } };
+    for (const path of ["/api/v2/notes/validate", "/api/v2/notes"]) {
+      const result = await call(request("POST", path, { body: invalid }));
+      expect(result.response.status).toBe(422);
+      expect(result.body!.error.issues).toEqual(expect.arrayContaining([
+        ...[
+          ["document.blocks[1].highlights[1]", "HIGHLIGHT_SHADOWED"],
+          ["document.blocks[1].highlights[2]", "HIGHLIGHT_NOT_FOUND"],
+          ["document.blocks[1].highlights[3]", "HIGHLIGHT_NOT_FOUND"],
+          ["document.blocks[2].columns[0][0].highlights[1]", "DUPLICATE_HIGHLIGHT"],
+          ["document.blocks[2].columns[0][0].highlights[2]", "HIGHLIGHT_NOT_FOUND"],
+          ["document.blocks[2].columns[0][0].highlights[3]", "HIGHLIGHT_NOT_FOUND"],
+          ["document.blocks[2].columns[1][0].highlights[0]", "HIGHLIGHT_NOT_FOUND"],
+        ].map(([path, code]) => expect.objectContaining({ path, code })),
+      ]));
+    }
+    const rows = await env.DB!.prepare("SELECT COUNT(*) AS n FROM notes").first<{n: number}>();
+    expect(rows!.n).toBe(0);
+  });
+  it("preserves valid highlights when an overlapping phrase has another rendered match", async () => {
+    const valid = { ...body, document: { ...document, blocks: [document.blocks[0],
+      { id: "root", type: "paragraph", text: "alpha beta beta", highlights: ["alpha beta", "beta"] },
+      { id: "columns", type: "columns", ratio: "equal", columns: [
+        [{ id: "left", type: "paragraph", text: "- Alpha", highlights: ["ALPHA"] }],
+        [{ id: "right", type: "paragraph", text: "a+b", highlights: ["a+b"] }],
+      ] },
+    ] } };
+    expect((await call(request("POST", "/api/v2/notes/validate", { body: valid }))).response.status).toBe(200);
+    const created = await call(request("POST", "/api/v2/notes", { body: valid }));
+    expect(created.response.status).toBe(201);
+    expect(created.body!.document).toEqual(valid.document);
+    const read = await call(request("GET", "/api/notes/" + created.body!.id, { key: null }));
+    expect(read.body!.document).toEqual(valid.document);
+  });
+  it("rejects invalid payloads without writes and advertises both contracts", async () => {
+    const invalid = { ...body, document: { ...document, blocks: [...document.blocks, document.blocks[1]] } };
+    expect((await call(request("POST", "/api/v2/notes/validate", { body: invalid }))).response.status).toBe(422);
+    expect((await call(request("POST", "/api/v2/notes", { body: invalid }))).response.status).toBe(422);
+    const rows = await env.DB!.prepare("SELECT COUNT(*) AS n FROM notes").first<{n: number}>();
+    expect(rows!.n).toBe(0);
+    const spec = await call(request("GET", "/api/v1/openapi.json", { key: null }));
+    expect(spec.body!.paths).toHaveProperty("/api/v2/notes");
+    expect(spec.body!.paths).toHaveProperty("/api/v2/notes/validate");
+    expect(spec.body!.components.schemas.EditorialPublishRequest.required).toEqual(["schemaVersion", "document"]);
   });
 });

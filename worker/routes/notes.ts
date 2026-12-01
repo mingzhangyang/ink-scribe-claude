@@ -1,7 +1,8 @@
 import type { NoteListResponse, PublishedNote, PublishValidation, PublishValidationResponse } from "../../shared/api.ts";
 import { noteLanguage, type NoteStructure } from "../../shared/note.ts";
 import { isOneOf, TEMPLATES } from "../../shared/options.ts";
-import { PUBLISH_SCHEMA_VERSION, validatePublishRequest, type PublishRequest } from "../../shared/publishing.ts";
+import { nativeEditorialNote } from "../../shared/native-editorial.ts";
+import { PUBLISH_SCHEMA_VERSION, validateEditorialPublishRequest, validatePublishRequest, type EditorialPublishRequest, type PublishRequest } from "../../shared/publishing.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../../shared/settings.ts";
 import { AppError, jsonResponse, readJsonBody } from "../http.ts";
 import { clientKey } from "../rate-limit.ts";
@@ -95,8 +96,9 @@ function invalid(message: string): AppError {
 // This checks the portable document contract; geometry is measured by the shared browser renderer.
 const VALIDATION: PublishValidation = { structure: "passed", layout: "not_checked" };
 
-function validatePublication(raw: unknown, publisher: Publisher): PublishRequest {
-  const result = validatePublishRequest(raw);
+type AnyPublishRequest = PublishRequest | EditorialPublishRequest;
+function validatePublication(raw: unknown, publisher: Publisher, native: boolean): AnyPublishRequest {
+  const result = native ? validateEditorialPublishRequest(raw) : validatePublishRequest(raw);
   const issues = result.ok ? [] : result.issues;
   if (publisher.kind === "anonymous" && result.ok && result.value.visibility === "public") {
     issues.push({ path: "visibility", code: "ANONYMOUS_UNLISTED_ONLY", message: "Notes published without an API key must be unlisted." });
@@ -114,8 +116,8 @@ function publicationMeta(requestId: string) {
 export async function handleValidateNote(ctx: RouteContext): Promise<Response> {
   const publisher = await publisherOf(ctx);
   if (publisher.kind === "anonymous") assertAnonymousEnabled(ctx);
-  validatePublication(await readJsonBody(ctx.request, ctx.config.maxBodyBytes), publisher);
-  const result: PublishValidationResponse = { valid: true, schemaVersion: PUBLISH_SCHEMA_VERSION, validation: VALIDATION };
+  const input = validatePublication(await readJsonBody(ctx.request, ctx.config.maxBodyBytes), publisher, new URL(ctx.request.url).pathname.startsWith("/api/v2/"));
+  const result: PublishValidationResponse = { valid: true, schemaVersion: input.schemaVersion, validation: VALIDATION };
   return jsonResponse(result);
 }
 
@@ -162,6 +164,10 @@ export async function handleCreateNote(ctx: RouteContext): Promise<Response> {
   const publisher = await publisherOf(ctx);
   if (publisher.kind === "anonymous") assertAnonymousEnabled(ctx);
   const body = await readJsonBody(ctx.request, ctx.config.maxBodyBytes);
+  const native = new URL(ctx.request.url).pathname.startsWith("/api/v2/");
+  // Do not allow a replay on the other version endpoint to bypass its contract.
+  const bodyVersion = (body as { schemaVersion?: unknown } | null)?.schemaVersion;
+  if (native ? bodyVersion !== 2 : bodyVersion === 2) validatePublication(body, publisher, native);
 
   const idempotencyKey = ctx.request.headers.get("Idempotency-Key")?.trim();
   if (idempotencyKey !== undefined && !/^[\w.:-]{1,100}$/.test(idempotencyKey)) {
@@ -176,7 +182,7 @@ export async function handleCreateNote(ctx: RouteContext): Promise<Response> {
     const takeover = existing?.state === "pending" && existing.request_hash === requestHash && existing.lease_until <= Date.now();
     if (existing && !takeover) return replay(ctx, publisher, existing, requestHash);
   }
-  const input = validatePublication(body, publisher);
+  const input = validatePublication(body, publisher, native);
   if (publisher.kind === "anonymous") await assertAnonymousQuota(ctx, database, publisher.clientHash);
   let claim: PublishClaim | undefined;
   if (idempotencyKey) {
@@ -207,7 +213,7 @@ async function replay(ctx: RouteContext, publisher: Publisher, existing: Publish
   }
   const note = publishRow(ctx, row, publisher);
   return jsonResponse({ ...note, meta: {
-    ...(note.schemaVersion === 1 ? publicationMeta(ctx.requestId) : { requestId: ctx.requestId }),
+    ...(note.schemaVersion !== 0 ? publicationMeta(ctx.requestId) : { requestId: ctx.requestId }),
     replayed: true,
   } }, 200, { "Idempotent-Replayed": "true" });
 }
@@ -215,7 +221,7 @@ async function replay(ctx: RouteContext, publisher: Publisher, existing: Publish
 async function createNote(
   ctx: RouteContext,
   publisher: Publisher,
-  input: PublishRequest,
+  input: AnyPublishRequest,
   manage?: { token: string; hash: string },
   claim?: PublishClaim,
 ): Promise<Response> {
@@ -223,15 +229,16 @@ async function createNote(
   const settings: Settings = {
     ...DEFAULT_SETTINGS,
     seed: crypto.getRandomValues(new Uint32Array(1))[0],
+    ...(input.schemaVersion === 2 ? { layout: "editorial", doodleMode: input.doodleSpec ? "auto" : "none" } as const : {}),
     ...input.appearance,
   };
   const visibility = input.visibility ?? "unlisted";
   const template = input.template ?? "general";
   // Publishing consumes an already prepared document and never calls a model.
-  let note = input.note;
+  let note = input.schemaVersion === 2 ? nativeEditorialNote(input.document) : input.note;
 
   const language = noteLanguage(note);
-  note = withDate(note, language, ctx.config.defaultTimezone);
+  if (input.schemaVersion === 1) note = withDate(note, language, ctx.config.defaultTimezone);
   const id = claim?.noteId ?? newNoteId();
   const now = Date.now();
   const committed = await insertNote(database, {
@@ -244,6 +251,7 @@ async function createNote(
     note,
     settings,
     stickers: input.stickers ?? [],
+    ...(input.schemaVersion === 2 && input.doodleSpec ? { doodle: input.doodleSpec } : {}),
     ...(publisher.kind === "anonymous" && manage ? { anonymous: { clientHash: publisher.clientHash, manageTokenHash: manage.hash } } : {}),
     now,
   }, claim);

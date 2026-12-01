@@ -2768,3 +2768,7 @@ a.brand {
   cursor: pointer;
 }
 .check-field input { flex: none; accent-color: var(--primary-bg); }
+
+.native-editorial-controls { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.native-block-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.native-json { font-family: monospace; font-size: 12px; line-height: 1.5; resize: vertical; }

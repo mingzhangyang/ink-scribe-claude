@@ -1,4 +1,5 @@
 import { parseContentLines, splitHighlights } from "./content.ts";
+import type { EditorialDocument } from "./editorial.ts";
 import { composeSection, EDITORIAL_ANNOTATION_WARNING, isSectionPresentation, isCardColumns, SECTION_PRESENTATIONS, validTitleAccent, type CardColumns, type SectionPresentation } from "./editorial-composition.ts";
 import { normalizeDoodleSpec, type DoodleSpec, type NormalizeResult } from "./doodle.ts";
 import { validDiagramBlocks, type DiagramBlock } from "./diagram.ts";
@@ -23,6 +24,8 @@ export type NoteSection = {
 };
 
 export type NoteStructure = {
+  /** E5 local runtime shell. Native content is authoritative; no duplicate body. Never accepted by the v1 publication schema. */
+  editorialDocument?: EditorialDocument;
   title: string;
   /** Exact, unique substring of title used for editorial accent color. */
   titleAccent?: string;
@@ -40,7 +43,7 @@ export type NoteStructure = {
 
 /** 笔记正文的主要语言：标题、正文与总结。 */
 export function noteLanguage(note: NoteStructure): "zh" | "en" {
-  return detectLanguage([note.title, note.summary, ...note.sections.map((s) => s.content)].join("\n"));
+  return note.editorialDocument?.language ?? detectLanguage([note.title, note.summary, ...note.sections.map((s) => s.content)].join("\n"));
 }
 
 /** Note-facing labels are keyed by the note's language, never by the viewer's UI preference. */

@@ -3,6 +3,7 @@ import type { NoteCue, NoteSection, NoteStructure } from "../../shared/note.ts";
 import { NOTE_LIMITS } from "../../shared/note.ts";
 import { validTitleAccent } from "../../shared/editorial-composition.ts";
 import { insertEditorialSection } from "../../shared/editorial-edit.ts";
+import { NativeEditorialEditor, UpgradeEditorial } from "./editorial/NativeEditorialEditor.tsx";
 import { EditorialModuleEditor, EditorialTitleAccent } from "./editorial/EditorialModuleEditor.tsx";
 import { DIAGRAM_LIMITS, DIAGRAM_TEMPLATES, type DiagramBlock, type DiagramTemplate } from "../../shared/diagram.ts";
 import { insertDiagram, removeSection, reorderSection } from "../diagrams/editor.ts";
@@ -110,6 +111,7 @@ export function ContentEditor() {
     section: NoteSection; diagrams: NoteStructure["diagrams"];
   } | null>(null);
   if (!note) return null;
+  if (note.editorialDocument) return <NativeEditorialEditor key={JSON.stringify(note.editorialDocument)} note={note} />;
 
   const patch = (p: Partial<NoteStructure>) => updateNote((n) => {
     const next = { ...n, ...p };
@@ -137,6 +139,7 @@ export function ContentEditor() {
 
   return (
     <div className="panel-body content-editor">
+      {editorial ? <UpgradeEditorial note={note} /> : null}
       <DiagramQuickInsert />
       <label className="field">
         <span>{t.content.title}</span>

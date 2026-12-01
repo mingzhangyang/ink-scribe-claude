@@ -1,3 +1,5 @@
+import { isEditorialDocument } from "./editorial.ts";
+import { nativeEditorialNote } from "./native-editorial.ts";
 import { composeSection, isCardColumns, isSectionPresentation, validTitleAccent } from "./editorial-composition.ts";
 import { normalizeDoodleSpec, type DoodleSpec } from "./doodle.ts";
 import { validDiagramBlocks } from "./diagram.ts";
@@ -40,6 +42,14 @@ export function readDocument(value: unknown): NoteDocument {
   let note: NoteStructure | null = null;
   if (value.note !== null) {
     const n = value.note;
+    if (record(n) && Object.hasOwn(n, "editorialDocument")) {
+      if (!isEditorialDocument(n.editorialDocument)) throw new Error("Invalid native editorial draft");
+      note = nativeEditorialNote(n.editorialDocument, {
+        ...(n.doodleSpec ? { doodleSpec: doodle(n.doodleSpec)! } : {}),
+        ...(isOneOf(DOODLE_THEMES, n.doodleTheme) ? { doodleTheme: n.doodleTheme } : {}),
+        ...(text(n.doodlePrompt) ? { doodlePrompt: n.doodlePrompt } : {}),
+      });
+    } else {
     if (!record(n) || !text(n.title) || !text(n.summary) || !optionalText(n.date) || !optionalText(n.doodlePrompt)
       || !Array.isArray(n.cues) || !Array.isArray(n.sections)
       || (n.diagrams !== undefined && !validDiagramBlocks(n.diagrams, n.sections.length))) throw new Error("Invalid draft note");
@@ -63,11 +73,12 @@ export function readDocument(value: unknown): NoteDocument {
           ? { ...section, presentation: s.presentation, ...(s.presentation === "card-grid" && isCardColumns(s.cardColumns) ? { cardColumns: s.cardColumns } : {}) } : section;
       }),
     };
+    }
   }
   return {
     input: { text: value.input.text, template: value.input.template, language: value.input.language, detail: value.input.detail },
     ...(value.generatedFrom !== undefined && value.generatedFrom !== value.input.text ? { generatedFrom: value.generatedFrom } : {}),
-    note, settings: sanitizeSettings(value.settings),
+    note, settings: { ...sanitizeSettings(value.settings), ...(note?.editorialDocument ? { layout: "editorial" as const } : {}) },
     stickers: value.stickers.map((s: unknown): StickerItem => {
       if (!record(s) || !text(s.id) || !isOneOf(STICKER_TYPES, s.type) || !optionalText(s.variant)
         || (s.flip !== undefined && typeof s.flip !== "boolean")

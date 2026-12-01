@@ -170,7 +170,64 @@ The hero, cue cards and summary use their existing fields; the six-section
 limit and the fixed set of presentations remain. Full arbitrary native block
 storage, drag-and-drop canvas authoring and native publication are future work.
 
+## E5 native storage and publishing
+
+E4 notes remain unchanged by default. In Editorial Content, explicitly choose
+Upgrade to native poster to freeze the applied E1 projection as an independent
+EditorialDocument. Save a copy first. The native block tree has its own
+schemaVersion 1, stable block IDs, 24 root/64 total blocks, no recursive columns,
+and bounded text/diagrams. Its only body lives in the tree; the local NoteStructure
+shell derives title/date/summary and has empty sections. Local drafts and
+library backups preserve native content and regenerate derived metadata when
+reading. Native content is locked to editorial presentation; the E4 editor
+remains available for unconverted notes. E5 exposes root ordering and validated
+JSON editing (including insertion, deletion and nested content), not a complete
+native visual block inspector. No automatic lossy reverse conversion.
+
+Agent publication uses a separate HTTP contract:
+- POST /api/v2/notes/validate, POST /api/v2/notes, schemaVersion: 2, document.
+- OpenAPI remains at /api/v1/openapi.json and describes both contracts.
+- Existing read, list, gallery, visibility and delete routes are reused.
+- Native public responses use schemaVersion 2 and document, never a flattened note.
+- Keyless publishing is unlisted only; keyed public posts enter the gallery.
+  Idempotency, authorization, quotas, deletion credentials and no-AI publishing
+  remain unchanged. The web editor downloads a validated Agent JSON request
+  locally, without publishing it itself.
+
+D1 retains its existing schema_version 0/1 constraint: 1 identifies a strict
+snapshot; note_json.kind distinguishes a native editorial tree from a legacy
+note. Native storage writes only the block tree (plus existing settings,
+stickers and optional drawing), not a duplicate body or original source.
+No SQL migration is required; old rows are not rewritten. API v2 is a wire
+version, separate from the internal D1 strict-snapshot marker and editorial
+document version. Older application builds cannot render new native rows,
+so avoid rolling back to a pre-E5 viewer after accepting v2 publications.
+Invalid native data fails closed rather than being normalized to a legacy note.
+SSR extracts authored text with escaping; the existing viewer/export renderer
+uses the actual native tree.
+
+### Example
+
+```json
+{
+  "schemaVersion": 2,
+  "document": {
+    "kind": "editorial",
+    "schemaVersion": 1,
+    "language": "en",
+    "blocks": [
+      {"id":"hero","type":"hero","title":[{"text":"Native poster"}]},
+      {"id":"intro","type":"paragraph","text":"The original content."}
+    ]
+  },
+  "appearance": {"layout":"editorial","pageSize":"long"},
+  "visibility": "unlisted"
+}
+```
+
+Source fidelity is the author's responsibility. Publication checks structure,
+not factual accuracy or browser geometry.
+
 ## Follow-up stages
 
-E5: native document persistence, publishing, migration, gallery, agent schema;
-E6: additional themes/infographics.
+E6: additional themes/infographics and richer native visual authoring.
