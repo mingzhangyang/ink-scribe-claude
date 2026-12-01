@@ -125,9 +125,25 @@ export function isEditorialDocument(value: unknown): value is EditorialDocument 
       case "quote":
         return base(input, ["text", "attribution"]) && text(input.text, EDITORIAL_LIMITS.body)
           && optionalText(input.attribution, EDITORIAL_LIMITS.short);
-      case "diagram":
+      case "diagram": {
+        const candidates = [input.diagram];
         return base(input, ["diagram"]) && ++diagrams <= DIAGRAM_LIMITS.maxBlocks
-          && validDiagramBlocks([input.diagram], NOTE_LIMITS.maxSections);
+          && validDiagramBlocks(candidates, NOTE_LIMITS.maxSections)
+          // Count only authored display text, not generated template labels or metadata.
+          && candidates.every((diagram) => optionalText(diagram.caption, DIAGRAM_LIMITS.maxCaption)
+            && (diagram.primitives ?? []).every((primitive) => {
+              switch (primitive.type) {
+                case "label":
+                  return text(primitive.text, DIAGRAM_LIMITS.maxLabel);
+                case "line":
+                case "arrow":
+                case "arc":
+                  return optionalText(primitive.label, DIAGRAM_LIMITS.maxLabel);
+                default:
+                  return true;
+              }
+            }));
+      }
       case "divider":
         return base(input, []);
       default:

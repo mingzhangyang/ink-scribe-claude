@@ -63,6 +63,56 @@ describe("E1 editorial contract", () => {
     }
   });
 
+  it("rejects non-string coordinate-plane quadrants without coercion", () => {
+    const documentFor = (quadrants: unknown) => ({
+      ...fixture, blocks: [fixture.blocks[0], {
+        id: "plane", type: "diagram", diagram: {
+          afterSection: 0, template: "coordinate-plane", params: { grid: true, quadrants },
+        },
+      }],
+    });
+    for (const quadrants of ["all", "first"]) expect(isEditorialDocument(documentFor(quadrants))).toBe(true);
+    for (const quadrants of [["all"], ["first"], null, 1, "invalid"]) {
+      expect(isEditorialDocument(documentFor(quadrants))).toBe(false);
+    }
+  });
+
+  it("counts authored diagram captions and every primitive display field in the text budget", () => {
+    const paragraphs = Array.from({ length: 25 }, (_, i) => ({
+      id: "p" + i, type: "paragraph", text: "p".repeat(900),
+    }));
+    const prefix = [
+      { id: "h", type: "hero", title: [{ text: "H" }] },
+      ...paragraphs.slice(0, 13),
+      { id: "columns", type: "columns", ratio: "equal", columns: [paragraphs.slice(13, 19), paragraphs.slice(19)] },
+    ];
+    const labels = Array.from({ length: 36 }, () => ({
+      type: "label", at: [500, 375], text: "📝".repeat(40),
+    }));
+    const display = "l".repeat(40);
+    const variants = [
+      { type: "label", at: [500, 375], text: display },
+      { type: "line", from: [100, 100], to: [200, 200], label: display },
+      { type: "arrow", from: [100, 100], to: [200, 200], label: display },
+      { type: "arc", center: [500, 375], radius: 100, startDeg: 0, sweepDeg: 90, label: display },
+    ];
+    // 1 + 25 * 900 + 37 * 40 + 19 = 24,000 Unicode code points.
+    for (const primitive of variants) {
+      const documentFor = (caption: string) => ({ ...fixture, blocks: [...prefix, {
+        id: "diagram", type: "diagram", diagram: { afterSection: 0, caption, primitives: [...labels, primitive] },
+      }] });
+      expect(isEditorialDocument(documentFor("c".repeat(19)))).toBe(true);
+      expect(isEditorialDocument(documentFor("c".repeat(20)))).toBe(false);
+    }
+    const templateCaptionFor = (caption: string) => ({ ...fixture, blocks: [...prefix, {
+      id: "diagram", type: "diagram", diagram: { afterSection: 0, primitives: [...labels, variants[0]] },
+    }, {
+      id: "template", type: "diagram", diagram: { afterSection: 0, template: "right-triangle", params: { legRatio: 1 }, caption },
+    }] });
+    expect(isEditorialDocument(templateCaptionFor("c".repeat(19)))).toBe(true);
+    expect(isEditorialDocument(templateCaptionFor("c".repeat(20)))).toBe(false);
+  });
+
   it("bounds block counts, aggregate text and duplicate IDs across columns", () => {
     const hero = fixture.blocks[0];
     expect(isEditorialDocument({ ...fixture, blocks: [hero, ...Array.from({ length: 24 }, (_, i) => ({ type: "divider", id: "x" + i }))] })).toBe(false);

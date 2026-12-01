@@ -555,7 +555,7 @@ export function validDiagramBlocks(value: unknown, sectionCount: number): value 
           && p.end > p.start && (p.end - p.start) / p.step <= 18 + 1e-8;
       case "coordinate-plane":
         return keys(p, ["grid", "quadrants", "function", "keyPoints"])
-          && typeof p.grid === "boolean" && ["all", "first"].includes(String(p.quadrants))
+          && typeof p.grid === "boolean" && (p.quadrants === "all" || p.quadrants === "first")
           && (p.function === undefined || FUNCTION_PRESETS.includes(p.function as FunctionPreset))
           && boolOrMissing(p.keyPoints);
       default:
