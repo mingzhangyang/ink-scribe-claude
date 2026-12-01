@@ -1,4 +1,3 @@
-import { domToBlob } from "modern-screenshot";
 import { loadFontCss } from "../fonts.ts";
 import { getMessages } from "../i18n/index.ts";
 import { buildFontEmbedCss, ensureFontsLoaded } from "./fontEmbed.ts";
@@ -89,7 +88,9 @@ export async function renderNoteBlob(node: HTMLElement, options: ExportOptions):
   const snapshot = snapshotNode(node);
   try {
     const text = `${snapshot.textContent ?? ""}${CSS_GENERATED_CHARS}`;
-    await Promise.all(options.families.map(loadFontCss));
+    // Take the snapshot before awaiting the renderer, so edits during the first
+    // download cannot change the image being exported.
+    const [{ domToBlob }] = await Promise.all([import("modern-screenshot"), ...options.families.map(loadFontCss)]);
     await ensureFontsLoaded(options.families, text);
     if (measureNoteOverflow(snapshot)) throw new Error("Note content does not fit the export canvas");
     const [cssText] = await Promise.all([buildFontEmbedCss(options.families, text), preparePaperTexture(snapshot)]);

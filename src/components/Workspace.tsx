@@ -36,9 +36,17 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
   const t = useT();
 
   const viewportRef = useRef<HTMLDivElement>(null);
-  const [viewport, setViewport] = useState({ width: PAGE_WIDTH, height: 1200, scrollbar: 0, scrollbarBottom: 0 });
+  const [viewport, setViewport] = useState(() => ({
+    // On mobile the canvas grows with its content. Start at its estimated
+    // available width so the desktop-sized paper never pushes the panel below
+    // the viewport while React and ResizeObserver take their first measurement.
+    width: typeof window !== "undefined" && window.innerWidth <= 900 ? Math.max(0, document.documentElement.clientWidth - 34) : PAGE_WIDTH,
+    height: 1200,
+    scrollbar: 0,
+    scrollbarBottom: 0,
+  }));
   const [zoom, setZoom] = useState<number | null>(null);
-  const [pageHeight, setPageHeight] = useState(1188);
+  const [pageHeight, setPageHeight] = useState(() => pageHeightFor(settings) ?? 1188);
   const fixedHeight = pageHeightFor(fit?.settings ?? settings);
   // 固定尺寸的页面完整显示在视口内；长图只按宽度适配
   const fitScale = Math.max(

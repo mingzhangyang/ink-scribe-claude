@@ -100,7 +100,7 @@ function DiagramQuickInsert() {
 }
 
 /** 结构化编辑：直接修改画布使用的 NoteStructure，便于修正 AI 的遗漏或措辞。 */
-export function ContentEditor({ selectedId, onSelect }: { selectedId?: string; onSelect: (id?: string, jump?: boolean, focus?: boolean) => void }) {
+export function ContentEditor({ selectedId, onSelect, onReady }: { selectedId?: string; onSelect: (id?: string, jump?: boolean, focus?: boolean) => void; onReady: () => void }) {
   const note = useNoteStore((s) => s.note);
   const layout = useNoteStore((s) => s.settings.layout);
   const editorial = layout === "editorial";
@@ -109,6 +109,7 @@ export function ContentEditor({ selectedId, onSelect }: { selectedId?: string; o
   const updateNote = useNoteStore((s) => s.updateNote);
   const t = useT();
   const endTransaction = useNoteStore((s) => s.endDiagramTransaction);
+  useEffect(onReady, [onReady]);
   // A field session ends when its inspector is hidden or the document changes.
   useEffect(() => () => endTransaction(), [noteSerial, endTransaction]);
   // Tie destructive confirmation to the section object AND diagram revision.

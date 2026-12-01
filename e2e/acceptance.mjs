@@ -8,6 +8,7 @@ import { verifyDiagramSmallAngles } from "./diagram-small-angle.mjs";
 import { chromium } from "playwright";
 import { strToU8, zipSync } from "fflate";
 import fs from "node:fs";
+import { gzipSync } from "node:zlib";
 import { verifyFontRetry } from "./font-retry.mjs";
 import { verifyExportDrift } from "./export-drift.mjs";
 import { verifyEditorialComposition } from "./editorial-composition.mjs";
@@ -147,6 +148,91 @@ function inspectNoteLayout(el, expected = []) {
   await page.goto(URL, { waitUntil: "networkidle" });
   const rendered = await page.locator(".note-page").count();
   check("B1", "本地设置损坏时页面仍可正常渲染", rendered === 1 && page.errors.length === 0, page.errors.slice(0, 1).join("; "));
+  await context.close();
+}
+
+// The first edit must still locate the field while its panel is loading, and
+// optional editors should not be parsed on the initial visit.
+{
+  const { page, context } = await newPage();
+  const scripts = new Set();
+  page.on("request", (request) => {
+    const path = new globalThis.URL(request.url()).pathname;
+    if (request.resourceType() === "script" && /^\/assets\/.+\.js$/.test(path)) scripts.add(path);
+  });
+  let deferred = false;
+  await page.route("**/assets/ContentEditor-*.js", async (route) => {
+    deferred = true;
+    await new Promise(resolve => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  await page.goto(URL, { waitUntil: "networkidle" });
+  await waitForNoteReady(page);
+  const declared = await page.locator('script[type="module"][src], link[rel="modulepreload"][href]').evaluateAll(nodes =>
+    nodes.map(node => new URL(node.getAttribute("src") ?? node.getAttribute("href"), location.href).pathname));
+  const initial = [...new Set([...scripts, ...declared])];
+  const files = initial.map((path) => fs.readFileSync(`dist/client${path}`));
+  const raw = files.reduce((sum, file) => sum + file.length, 0);
+  const gzip = files.reduce((sum, file) => sum + gzipSync(file).length, 0);
+  check("Q1-initial-budget", "首屏脚本保持精简，内容面板按需加载",
+    !initial.some(path => /\/ContentEditor-/.test(path)) && raw <= 700 * 1024 && gzip <= 240 * 1024,
+    JSON.stringify({ raw, gzip, scripts: initial.length }));
+  await page.locator('.note-page [data-content-id="title"]').click();
+  const focused = await page.waitForFunction(() => {
+    const input = document.querySelector('[data-content-field="title"] input');
+    return input && document.activeElement === input;
+  }, null, { timeout: 15_000 }).then(() => true, () => false);
+  check("Q2-deferred-selection", "首次点选画布时等待内容面板加载并定位字段", deferred && focused);
+  await context.close();
+}
+
+// Record the first painted canvas rather than only the final fitted size: on a
+// slow phone, briefly rendering desktop-sized paper moves the whole panel.
+{
+  const initial = [];
+  for (const pageSize of ["a4", "square"]) {
+    const { page, context } = await newPage({ viewport: { width: 390, height: 844 } }, `
+      localStorage.setItem('ink-scribe:v1', JSON.stringify({ state: { settings: { pageSize: '${pageSize}' } }, version: 0 }));
+      window.__initialCanvas = null;
+      requestAnimationFrame(function sample() {
+        const frame = document.querySelector('.page-frame');
+        const viewport = document.querySelector('.viewport');
+        if (frame && viewport) {
+          const rect = frame.getBoundingClientRect();
+          window.__initialCanvas = { width: rect.width, height: rect.height, viewport: viewport.clientWidth };
+        } else requestAnimationFrame(sample);
+      });
+    `);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await page.goto(URL, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => window.__initialCanvas !== null);
+    initial.push({ pageSize, ...(await page.evaluate(() => window.__initialCanvas)) });
+    await context.close();
+  }
+  check("Q3-mobile-first-frame", "手机首次绘制画布时即适合屏幕并保持纸张比例",
+    initial.every(item => item.width <= item.viewport + 1 && Math.abs(item.height / item.width - (item.pageSize === "a4" ? 1188 / 840 : 1)) < 0.01), JSON.stringify(initial));
+}
+
+// An interrupted optional chunk must not take the canvas or other tools down.
+{
+  const { page, context } = await newPage();
+  await page.route("**/assets/ContentEditor-*.js", route => route.abort());
+  await page.goto(URL, { waitUntil: "networkidle" });
+  await waitForNoteReady(page);
+  const title = await page.locator(".note-title").innerText();
+  await page.getByRole("tab", { name: "内容", exact: true }).click();
+  const failure = page.getByRole("alert").filter({ hasText: "加载失败" });
+  await failure.waitFor({ state: "visible" });
+  await page.getByRole("tab", { name: "导出", exact: true }).click();
+  const intact = await page.locator(".note-title").innerText() === title &&
+    await page.getByRole("button", { name: "下载图片", exact: true }).isVisible();
+  await page.getByRole("tab", { name: "内容", exact: true }).click();
+  await page.unroute("**/assets/ContentEditor-*.js");
+  await Promise.all([page.waitForEvent("load"), failure.getByRole("button", { name: "刷新", exact: true }).click()]);
+  await page.getByRole("tab", { name: "内容", exact: true }).click();
+  const recovered = await page.locator('.content-editor [data-content-field="title"] input').waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  check("Q4-deferred-recovery", "面板加载失败时保留画布和导出入口，恢复网络后可刷新重试", intact && recovered);
   await context.close();
 }
 
@@ -368,6 +454,18 @@ await waitForNoteReady(page);
 await page.locator('.note-page [data-content-id="section:0"] .hand-content').first().click();
 check("U2-mobile", "手机点选打开内容面板且不强制弹出键盘", await locateContent.inputValue() === "section:0" &&
   await contentPanel.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && !el.contains(document.activeElement)));
+const mobileFocus = [];
+for (const width of [320, 390]) {
+  await page.setViewportSize({ width, height: 844 });
+  mobileFocus.push(await u2TitleInput.evaluate(async (input, width) => {
+    input.scrollIntoView({ block: "end", behavior: "instant" });
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const button = document.querySelector(".input-trigger").getBoundingClientRect();
+    const target = input.getBoundingClientRect();
+    return { width, targetBottom: target.bottom, buttonTop: button.top, overflow: document.documentElement.scrollWidth - innerWidth };
+  }, width));
+}
+check("U2-mobile-focus", "手机滚动定位输入框时不被底部撰写按钮遮挡", mobileFocus.every(item => item.overflow <= 0 && item.targetBottom <= item.buttonTop + 1), JSON.stringify(mobileFocus));
 if (u2Viewport) await page.setViewportSize(u2Viewport);
 await styleTab.click();
 await waitForNoteReady(page);
@@ -2191,6 +2289,7 @@ for (const [id, locale] of [["Q1", "zh-CN"], ["Q2", "en-US"]]) {
   await page.goto(URL, { waitUntil: "networkidle" });
   await page.getByRole("tab", { name: "贴纸", exact: true }).click();
   const categories = page.getByRole("radiogroup", { name: "贴纸分类" }).getByRole("radio");
+  await categories.first().waitFor();
   const tiles = [];
   const notSquare = [];
   let variantCount = 0;
@@ -2624,6 +2723,7 @@ for (const [id, locale] of [["Q1", "zh-CN"], ["Q2", "en-US"]]) {
     registration.scope === URL && registration.controlled &&
       ["/", "/site.webmanifest", "/theme-init.js", "/icon-192.png"].every((path) => registration.cached.includes(path)) &&
       registration.cached.some((path) => /^\/assets\/index-.+\.js$/.test(path)) &&
+      !registration.cached.some((path) => /^\/assets\/pdf-.+\.js$/.test(path)) &&
       !registration.cached.some((path) => path.endsWith(".woff2")),
     JSON.stringify({ ...registration, cached: registration.cached.length }));
 
@@ -2633,9 +2733,43 @@ for (const [id, locale] of [["Q1", "zh-CN"], ["Q2", "en-US"]]) {
     sw.ok() && /javascript/.test(sw.headers()["content-type"] ?? "") && manifest.id === "/" && manifest.shortcuts?.length >= 2,
     sw.headers()["content-type"]);
 
+  // The optional PDF parser is cached on first use, not at installation.
+  const pdfChunk = fs.readdirSync("dist/client/assets").find((name) => /^pdf-.+\.js$/.test(name));
+  const pdfPath = pdfChunk ? `/assets/${pdfChunk}` : "";
+  const pdfFetched = pdfPath && await page.evaluate(async (path) => (await fetch(path)).ok, pdfPath);
+  const pdfCached = pdfFetched && await page.waitForFunction(async (path) => !!(await caches.match(path)), pdfPath, { timeout: 10_000 }).then(() => true, () => false);
+  // Load the sample once under the active worker so its font subsets are
+  // available before checking the offline editor and image renderer.
+  await page.reload({ waitUntil: "networkidle" });
+  await waitForNoteReady(page);
   await context.setOffline(true);
+  const offlinePdf = pdfCached && await page.evaluate(async (path) => (await fetch(path)).ok, pdfPath).catch(() => false);
+  check("PWA1-PDF", "PDF 解析器首次使用后可离线读取，安装时不预下载", !!offlinePdf && !registration.cached.includes(pdfPath));
   await page.reload({ waitUntil: "domcontentloaded" });
   const offlineEditor = await page.locator(".note-page").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  let offlineTools = false;
+  let offlineError = "";
+  try {
+    await waitForNoteReady(page);
+    await page.getByRole("tab", { name: "内容", exact: true }).click();
+    await page.locator(".content-editor").waitFor({ timeout: 10_000 });
+    await page.getByRole("tab", { name: "贴纸", exact: true }).click();
+    await page.getByRole("radiogroup", { name: "贴纸分类" }).waitFor({ timeout: 10_000 });
+    await page.getByRole("tab", { name: "导出", exact: true }).click();
+    await page.getByRole("radio", { name: "1x", exact: true }).click();
+    const [image] = await Promise.all([
+      page.waitForEvent("download", { timeout: 60_000 }),
+      page.getByRole("button", { name: "下载图片", exact: true }).click(),
+    ]);
+    const path = `${SP}/offline-export.png`;
+    await image.saveAs(path);
+    const size = pngSize(path);
+    offlineTools = size.sig === "PNG" && size.w === 840 && size.h === 1188;
+  } catch (error) {
+    // Report the offline tools as a failure while continuing to check library access.
+    offlineError = String(error);
+  }
+  check("PWA4", "离线时可打开内容与贴纸面板并导出完整 PNG", offlineTools, offlineError);
   await page.goto(`${URL}library`, { waitUntil: "domcontentloaded" }).catch(() => {});
   const offlineLibrary = await page.locator(".library-main h2").first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
   check("PWA3", "离线时可以打开编辑器与笔记库", offlineEditor && offlineLibrary, JSON.stringify({ offlineEditor, offlineLibrary }));

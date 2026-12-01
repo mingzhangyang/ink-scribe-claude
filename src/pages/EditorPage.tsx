@@ -1,17 +1,16 @@
 import { CreationGuide } from "../components/CreationGuide.tsx";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PublicConfig } from "../../shared/api.ts";
 import { locateEditorialBlock } from "../../shared/native-editorial.ts";
 import { ApiRequestError, generateDoodle } from "../api.ts";
-import { ContentEditor } from "../components/ContentEditor.tsx";
 import { DraftBar } from "../components/DraftBar.tsx";
+import { DeferredBoundary } from "../components/DeferredBoundary.tsx";
 import { ExportPanel } from "../components/ExportPanel.tsx";
 import { FileDropOverlay, isFileDrag } from "../components/FileDropOverlay.tsx";
 import { InputPanel, InputTrigger } from "../components/InputPanel.tsx";
 import { LibraryBar } from "../components/LibraryBar.tsx";
 import { Sheet } from "../components/Sheet.tsx";
-import { StickerPanel } from "../components/StickerPanel.tsx";
 import { StylePanel } from "../components/StylePanel.tsx";
 import { useFileImport } from "../components/useFileImport.ts";
 import { Workspace } from "../components/Workspace.tsx";
@@ -23,6 +22,8 @@ import { useNoteStore } from "../state/store.ts";
 
 const TABS = ["style", "stickers", "content", "export"] as const;
 type TabId = (typeof TABS)[number];
+const ContentEditor = lazy(() => import("../components/ContentEditor.tsx").then(m => ({ default: m.ContentEditor })));
+const StickerPanel = lazy(() => import("../components/StickerPanel.tsx").then(m => ({ default: m.StickerPanel })));
 
 export function EditorPage({ config, headerActions, onToast }: {
   config: PublicConfig;
@@ -37,6 +38,8 @@ export function EditorPage({ config, headerActions, onToast }: {
   const noteSerial = useNoteStore(s => s.noteSerial);
   const historyNavigation = useNoteStore(s => s.historyNavigation);
   const [selection, setSelection] = useState<{ id: string; serial: number; history: number; jump: boolean; focus: boolean } | null>(null);
+  const [contentReady, setContentReady] = useState(0);
+  const onContentReady = useCallback(() => setContentReady(value => value + 1), []);
   const lastJump = useRef<typeof selection>(null);
   const currentSelection = selection?.serial === noteSerial ? selection : null;
   const native = note?.editorialDocument;
@@ -80,7 +83,7 @@ export function EditorPage({ config, headerActions, onToast }: {
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [tab, currentSelection, selectedId]);
+  }, [tab, currentSelection, selectedId, contentReady]);
   const [fit, setFit] = useState<NoteFitState | null>(null);
   const [inputOpen, setInputOpen] = useState(false);
   const [pageDrop, setPageDrop] = useState(false);
@@ -181,8 +184,20 @@ export function EditorPage({ config, headerActions, onToast }: {
         </div>
         <div ref={panelRef} role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === "style" ? <StylePanel doodleEnabled={config.doodleEnabled} onRequestAiDoodle={() => void requestMainDoodle()} /> : null}
-          {tab === "stickers" ? <StickerPanel doodleEnabled={config.doodleEnabled} /> : null}
-          {tab === "content" ? <ContentEditor key={noteSerial} selectedId={selectedId} onSelect={selectContent} /> : null}
+          {tab === "stickers" ? (
+            <DeferredBoundary>
+              <Suspense fallback={<p className="hint" role="status">{t.gallery.loading}</p>}>
+                <StickerPanel doodleEnabled={config.doodleEnabled} />
+              </Suspense>
+            </DeferredBoundary>
+          ) : null}
+          {tab === "content" ? (
+            <DeferredBoundary>
+              <Suspense fallback={<p className="hint" role="status">{t.gallery.loading}</p>}>
+                <ContentEditor key={noteSerial} selectedId={selectedId} onSelect={selectContent} onReady={onContentReady} />
+              </Suspense>
+            </DeferredBoundary>
+          ) : null}
           {tab === "export" ? <ExportPanel pageRef={pageRef} fit={fit} /> : null}
         </div>
       </aside>

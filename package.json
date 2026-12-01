@@ -18,6 +18,7 @@
     "test:watch": "vitest",
     "eval:models": "node --experimental-strip-types scripts/eval-models.ts",
     "test:e2e": "node e2e/run.mjs",
+    "test:visual": "node e2e/visual-quality.mjs",
     "keys": "node --experimental-strip-types scripts/api-keys.ts",
     "db:migrate": "wrangler d1 migrations apply ink-scribe --local",
     "db:migrate:remote": "wrangler d1 migrations apply ink-scribe --remote",

@@ -1,5 +1,4 @@
 /// <reference types="vite/client" />
-import { domToCanvas } from "modern-screenshot";
 import { graphemes } from "../lib/segments.ts";
 
 /**
@@ -182,6 +181,7 @@ async function probeDrift(snapshot: HTMLElement, groups: TextGroup[], sizes: num
       left: marker.getBoundingClientRect().left - origin.left,
       top: row.getBoundingClientRect().top - origin.top,
     }));
+    const { domToCanvas } = await import("modern-screenshot");
     const canvas = await domToCanvas(container, {
       width: PROBE_WIDTH,
       height: container.offsetHeight,

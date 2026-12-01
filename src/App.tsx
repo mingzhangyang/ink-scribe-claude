@@ -1,21 +1,22 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { PublicConfig } from "../shared/api.ts";
 import { fetchPublicConfig } from "./api.ts";
 import { AppMenu } from "./components/AppMenu.tsx";
 import { ConfirmDialog } from "./components/ConfirmDialog.tsx";
+import { DeferredBoundary } from "./components/DeferredBoundary.tsx";
 import { useT } from "./i18n/index.ts";
 import { EditorPage } from "./pages/EditorPage.tsx";
-import { GalleryPage } from "./pages/GalleryPage.tsx";
-import { GuidePage } from "./pages/GuidePage.tsx";
-import { LegalPage } from "./pages/LegalPage.tsx";
-import { LibraryPage } from "./pages/LibraryPage.tsx";
-import { NoteViewPage } from "./pages/NoteViewPage.tsx";
 import { applyUpdate, usePwa } from "./pwa/register.ts";
 import { linkProps, useRoute } from "./router.ts";
 import { resolveTheme, subscribeToPreferenceSync, usePreferences } from "./state/preferences.ts";
 
 const DEFAULT_CONFIG: PublicConfig = { maxInputChars: 12_000, doodleEnabled: false, mock: false };
 const THEME_COLORS = { light: "#f4f2ee", dark: "#18181b" } as const;
+const GalleryPage = lazy(() => import("./pages/GalleryPage.tsx").then(m => ({ default: m.GalleryPage })));
+const GuidePage = lazy(() => import("./pages/GuidePage.tsx").then(m => ({ default: m.GuidePage })));
+const LegalPage = lazy(() => import("./pages/LegalPage.tsx").then(m => ({ default: m.LegalPage })));
+const LibraryPage = lazy(() => import("./pages/LibraryPage.tsx").then(m => ({ default: m.LibraryPage })));
+const NoteViewPage = lazy(() => import("./pages/NoteViewPage.tsx").then(m => ({ default: m.NoteViewPage })));
 
 /** 把外观偏好写到 <html data-theme>；跟随系统时监听系统配色变化。 */
 function useAppliedTheme() {
@@ -84,24 +85,28 @@ export function App() {
         </div>
       </header>
 
-      {route.name === "editor" ? <EditorPage config={config} headerActions={headerActions} onToast={setToast} /> : null}
-      {route.name === "gallery" ? <GalleryPage /> : null}
-      {route.name === "library" ? <LibraryPage /> : null}
-      {route.name === "guide" ? <GuidePage /> : null}
-      {route.name === "privacy" || route.name === "terms" ? <LegalPage page={route.name} /> : null}
-      {route.name === "note" ? <NoteViewPage id={route.id} onToast={setToast} /> : null}
-      {route.name === "not-found" ? (
-        <main className="page-center">
-          <div className="empty-state">
-            <h2>{t.app.notFound}</h2>
-            <p className="hint">{t.app.notFoundDescription}</p>
-            <div className="button-row">
-              <a className="btn btn-secondary" {...linkProps("/")}>{t.app.backToEditor}</a>
-              <a className="btn btn-secondary" {...linkProps("/gallery")}>{t.app.gallery}</a>
-            </div>
-          </div>
-        </main>
-      ) : null}
+      <DeferredBoundary key={route.name === "note" ? `note:${route.id}` : route.name}>
+        <Suspense fallback={<main className="page-center" role="status">{t.gallery.loading}</main>}>
+          {route.name === "editor" ? <EditorPage config={config} headerActions={headerActions} onToast={setToast} /> : null}
+          {route.name === "gallery" ? <GalleryPage /> : null}
+          {route.name === "library" ? <LibraryPage /> : null}
+          {route.name === "guide" ? <GuidePage /> : null}
+          {route.name === "privacy" || route.name === "terms" ? <LegalPage page={route.name} /> : null}
+          {route.name === "note" ? <NoteViewPage id={route.id} onToast={setToast} /> : null}
+          {route.name === "not-found" ? (
+            <main className="page-center">
+              <div className="empty-state">
+                <h2>{t.app.notFound}</h2>
+                <p className="hint">{t.app.notFoundDescription}</p>
+                <div className="button-row">
+                  <a className="btn btn-secondary" {...linkProps("/")}>{t.app.backToEditor}</a>
+                  <a className="btn btn-secondary" {...linkProps("/gallery")}>{t.app.gallery}</a>
+                </div>
+              </div>
+            </main>
+          ) : null}
+        </Suspense>
+      </DeferredBoundary>
 
       <ConfirmDialog />
 

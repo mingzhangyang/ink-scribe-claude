@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { browserStorage } from "./browserStorage.ts";
 import { isDecorStickerType, STICKER_CATEGORIES, STICKER_VARIANTS, type DecorStickerType, type StickerCategory } from "../stickers/types.ts";
 
 /** 界面偏好：外观主题、界面语言、已关闭的提示与贴纸面板的选择。与笔记外观（settings）分开保存，切换语言不会改变笔记本身。 */
@@ -68,7 +69,7 @@ export const usePreferences = create<State>()(
     }),
     {
       name: PREFERENCES_KEY,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(browserStorage),
       partialize: (state) => ({
         locale: state.locale,
         theme: state.theme,

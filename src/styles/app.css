@@ -1886,6 +1886,11 @@ html:has(.sheet[open]) {
 }
 
 @media (max-width: 900px) {
+  html:has(.app-main) {
+    /* Keep focused controls and scrollIntoView targets above the fixed Compose button. */
+    scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
   .app-main {
     display: flex;
     flex-direction: column;

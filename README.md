@@ -58,6 +58,7 @@ npm run dev
 | `npm run typecheck` | TypeScript 项目引用全量类型检查 |
 | `npm test` | Vitest 单元测试（契约校验、Worker API、AI 输出解析、排版工具等） |
 | `npm run test:e2e` | 浏览器验收测试：以 mock 模式构建并在本地 workerd 预览，用 Playwright 验证文件上传、生成、样式、贴纸、导出、剪贴板、注入防护、错误提示、agent 预检与发布、五种版式长内容、图库、使用说明、政策页面、导航菜单、界面语言与主题、原文弹窗、移动端底部抽屉（软键盘避让、下滑关闭）、拖入文件与快捷键。会覆盖 `dist/`，部署前请重新 `npm run build`；首次运行需 `npx playwright install chromium`，或用 `PLAYWRIGHT_CHROMIUM_PATH` 指定本机 Chromium |
+| `npm run test:visual` | 使用运行中的 mock 服务，在 Chromium、Firefox、WebKit 的 390px 中英文页面比较预览与 1x PNG。先运行 `npm run dev:mock`，并用 `npx playwright install chromium firefox webkit` 安装浏览器及其系统依赖；可用 `E2E_BASE_URL` 指定服务，`E2E_OUTPUT_DIR` 保存预览和导出图片 |
 | `npm run db:migrate` / `npm run db:migrate:remote` | 应用 D1 迁移（本地 / 线上） |
 | `npm run keys -- create --name … [--remote]` | 发放 API 密钥（另有 `list`、`revoke`），见 [docs/publishing.md](docs/publishing.md) |
 | `npm run eval:models` | 对候选 Workers AI 模型做质量 / 延迟 / 成本评测，见 [docs/model-evaluation.md](docs/model-evaluation.md) |

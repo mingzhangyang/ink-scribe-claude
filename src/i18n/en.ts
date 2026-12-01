@@ -54,6 +54,7 @@ export const en: Messages = {
     installApp: "Install app",
     installHint: "Add InkScribe to your desktop or home screen. The editor and library also open offline.",
     updateReady: "A new version is ready",
+    moduleLoadFailed: "Could not load this part of the app. Check your connection and reload.",
     updateReload: "Reload",
     updateLater: "Later",
   },
