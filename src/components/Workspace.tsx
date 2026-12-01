@@ -42,7 +42,7 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
   const fixedHeight = pageHeightFor(fit?.settings ?? settings);
   // 固定尺寸的页面完整显示在视口内；长图只按宽度适配
   const fitScale = Math.max(
-    0.3,
+    0.1,
     Math.min(1, (viewport.width - 32) / PAGE_WIDTH, fixedHeight ? (viewport.height - 32) / fixedHeight : Infinity),
   );
   const scale = zoom ?? fitScale;
@@ -152,7 +152,7 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
           ) : null}
         </div>
         <div className="zoom-controls" style={{ right: 8 + viewport.scrollbar }} role="group" aria-label={t.workspace.zoom}>
-          <button type="button" className="icon-btn" onClick={() => setZoom(Math.max(0.3, Math.round((scale - 0.1) * 10) / 10))} aria-label={t.workspace.zoomOut}>
+          <button type="button" className="icon-btn" onClick={() => setZoom(Math.max(0.1, Math.round((scale - 0.1) * 10) / 10))} aria-label={t.workspace.zoomOut}>
             −
           </button>
           <button type="button" className="zoom-value" onClick={() => setZoom(null)} title={t.workspace.fitWidth}>
