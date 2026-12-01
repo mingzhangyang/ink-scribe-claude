@@ -178,7 +178,7 @@ const noteSchema = object({
 }, ["title", "cues", "sections", "summary"]);
 
 const appearanceProperties: Record<string, Schema> = {
-  editorialTheme: { ...choices(EDITORIAL_THEMES), default: DEFAULT_EDITORIAL_THEME, description: "Editorial only: classic uses a warm magazine palette; custom uses paper and ink. Both use print fonts." },
+  editorialTheme: { ...choices(EDITORIAL_THEMES), default: DEFAULT_EDITORIAL_THEME, description: "Editorial only: classic (default), modern, academic, oriental, technology, knowledge, or custom (authored paper and ink). Presets define print typography, palette and flow; the content is unchanged." },
   layout: choices(STYLES), paper: choices(ids(PAPERS)), zhFont: choices(ids(ZH_FONTS)), enFont: choices(ids(EN_FONTS)),
   ink: choices(ids(INKS)), accent: choices(ids(ACCENTS)), pageSize: choices(ids(PAGE_SIZES)),
   multiHighlight: { type: "boolean",

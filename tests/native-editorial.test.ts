@@ -5,6 +5,7 @@ import { nativeEditorialNote, editorialText, moveEditorialBlock } from "../share
 import { readDocument, type NoteDocument } from "../shared/document.ts";
 import { validateEditorialPublishRequest, validateEditorialPublishedContent, validatePublishRequest } from "../shared/publishing.ts";
 import { DEFAULT_SETTINGS } from "../shared/settings.ts";
+import { EDITORIAL_THEMES } from "../shared/editorial-theme.ts";
 import { readDraft, writeDraft } from "../src/drafts/storage.ts";
 import { backupOf, getEntry, importBackup, listEntries, saveEntry, searchTextOf } from "../src/library/storage.ts";
 import { notePage } from "../worker/pages.ts";
@@ -50,6 +51,21 @@ describe("E5 native editorial persistence and contract", () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     expect(await importBackup(backup)).toEqual({ added: 1, skipped: 0 });
     expect((await listEntries()).entries[0].document).toEqual(local);
+  });
+  it.each(EDITORIAL_THEMES)("preserves %s across native drafts, library backup and publishing", async (theme) => {
+    const themed = { ...local, settings: { ...settings, editorialTheme: theme } };
+    expect(readDocument(JSON.parse(JSON.stringify(themed)))).toEqual(themed);
+    await writeDraft(null, themed, true);
+    expect((await readDraft())?.document).toEqual(themed);
+    const saved = await saveEntry(null, themed);
+    const backup = backupOf([saved]);
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    expect(await importBackup(backup)).toEqual({ added: 1, skipped: 0 });
+    expect((await listEntries()).entries[0].document).toEqual(themed);
+    const publication = { ...request, appearance: { layout: "editorial", editorialTheme: theme } };
+    expect(validateEditorialPublishRequest(publication)).toEqual({ ok: true, value: publication });
+    const snapshot = { document: poster, settings: themed.settings, stickers: [] };
+    expect(validateEditorialPublishedContent(snapshot)).toEqual({ ok: true, value: snapshot });
   });
   it("reconstructs metadata and rejects corrupt native drafts instead of flattening them", () => {
     expect(readDocument({ ...local, note: { ...local.note, title: "stale" } }).note?.title).toBe("Knowledge poster");

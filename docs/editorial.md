@@ -228,6 +228,68 @@ uses the actual native tree.
 Source fidelity is the author's responsibility. Publication checks structure,
 not factual accuracy or browser geometry.
 
-## Follow-up stages
+## E6 roadmap — knowledge visualization
 
-E6: additional themes/infographics and richer native visual authoring.
+Baseline: E1–E5 are merged. Each E6 stage is an independent PR on the latest
+main; review, repair and merge the preceding stage before starting the next.
+CI must run normally (public repository); do not auto-merge.
+
+| Stage | Scope | Acceptance gate |
+| --- | --- | --- |
+| E6-A | Six complete print themes + Custom; shared palette, type, flow, thumbnail picker | Instant content-preserving switch, Classic/Custom compatibility, v1/v2 schema, draft/library/backup/publication and export |
+| E6-B | Native visual block inspector and tree/canvas selection | Add/remove/duplicate/reorder/fold, keyboard and drag, nested columns, all fields, undo/redo, desktop/mobile and advanced JSON |
+| E6-C | Native bar/column, line/area, pie/donut and table | Strict bounded series/labels/units/legend/source, lightweight deterministic SVG, accessible description and editing/export |
+| E6-D | Timeline, flow, mind map and hierarchy | Bounded nodes/edges, deterministic layout, long labels, collision/edge handling, accessible mobile rendering; no arbitrary coordinates or markup from AI |
+| E6-E | Native AI poster generation 2.0 | Generate the single EditorialDocument using source-grounded selection, schema/runtime checks, bounded repair, prose fallback, no invented numeric/quote/date/causal claims; latency/token budgets |
+| E6-F | Visual, compatibility and performance governance | Fixed zh/en corpus across themes/modules, sizes, PNG/JPEG, font weights, iOS/Android/desktop, memory/build budgets, complete draft/library/backup/gallery/Agent round trips |
+
+All future native modules must update the shared type, runtime validator,
+JSON Schema/OpenAPI, editor, renderer, persistence, escaped SSR and export tests
+together. Editorial and future Infographic share one ordered content engine;
+Notebook's four existing layouts and v1/v2/legacy links remain supported.
+Version document schemas explicitly if necessary; never silently flatten or
+discard historic blocks. Publishing stores no original source and accepts no
+arbitrary executable markup or style. Prefer deterministic flow and SVG to
+duplicate canvas systems or large dependencies.
+
+## E6-A print systems
+
+The additive appearance ID now accepts `classic`, `modern`, `academic`,
+`oriental`, `technology`, `knowledge`, and `custom`. Classic remains the
+default, with E2 colors, font roles, weights, spacing and geometry preserved.
+Custom retains the E2 user-selected paper/ink and Classic geometry. Notebook
+settings, including highlights, body size, leading, tracking and decorations,
+are not overwritten when selecting a theme.
+
+| Preset | Design |
+| --- | --- |
+| Classic | Warm ivory, high-contrast serif title, terracotta top rules, blue accents |
+| Modern | Left-aligned sans serif typography, generous whitespace, low-shadow neutral cards |
+| Academic | Compact serif hierarchy, journal masthead, square ruled panels |
+| Oriental | Spacious serif setting, vermilion and jade, double rules, restrained square cards |
+| Technology | Navy canvas, readable cool accents, sans numeric hierarchy, crisp frames and low-strength highlights |
+| Knowledge | Soft lavender paper, rounded cards, bold section markers and colored panels |
+
+`shared/editorial-theme.ts` holds trusted palette, font roles/weights, title and
+section ratios, card/rule geometry and six categorical chart colors per theme.
+`editorialThemeVariables` maps these into one stylesheet contract for NotePage
+and schematic picker previews. Chart colors are reserved for E6-C; no chart
+module is introduced yet. No remote assets, new fonts or dependencies.
+Preview, fit, PNG/JPEG export, clipboard, sharing and published viewer retain
+the existing NotePage/resolveCanvasAppearance path and real loaded print fonts.
+The picker uses native radio inputs; it works on the existing mobile panel and
+does not generate content or call AI.
+
+Settings validation, the shared appearance schema and derived OpenAPI use the
+same enum. No migration or EditorialDocument/API version change is needed.
+Older snapshots without the field still default to Classic. Old readers may
+not understand newly published theme IDs; deploy the updated viewer and worker
+together, and avoid rolling back after writing these new IDs. SSR still
+extracts the same escaped document text. This change does not affect gallery
+visibility, access, deletion or privacy.
+
+Tests cover all seven theme IDs, role/geometry tokens, schema enum, native
+draft/library backup round trips, a dark-theme v2 publication/read and browser
+switching with the same module tree, preview captures and dark PNG export.
+Pixel-level visual baselines and cross-browser/device acceptance are E6-F work;
+schematic selector thumbnails are not full document image previews.

@@ -236,7 +236,7 @@ check("F-editorial-print", "复古杂志暖白底、真粗宋体与本地黑体�
   printAppearance.family.includes("Noto Serif SC Variable") && printAppearance.weight === "800" &&
   printAppearance.fonts.some((font) => font.includes("Noto Serif SC Variable")) &&
   printAppearance.fonts.some((font) => font.includes("Noto Sans SC Variable")), JSON.stringify(printAppearance));
-await page.getByLabel("杂志主题", { exact: true }).selectOption("custom");
+await page.locator('.editorial-theme-choice[data-theme-id="custom"]').click();
 await waitForNoteReady(page);
 const customAppearance = await page.locator(".note-page").evaluate((el) => ({
   theme: el.dataset.editorialTheme, classes: el.className, ink: el.style.getPropertyValue("--ink"),
@@ -244,7 +244,7 @@ const customAppearance = await page.locator(".note-page").evaluate((el) => ({
 check("F-editorial-custom", "自定义纸墨保留切换前的纸张及墨水",
   customAppearance.theme === "custom" && customAppearance.classes.includes("paper-kraft") &&
   customAppearance.ink === "#451A03", JSON.stringify(customAppearance));
-await page.getByLabel("杂志主题", { exact: true }).selectOption("classic");
+await page.locator('.editorial-theme-choice[data-theme-id="classic"]').click();
 await waitForNoteReady(page);
 await page.getByRole("radio", { name: /经典康奈尔/ }).click();
 await waitForNoteReady(page);

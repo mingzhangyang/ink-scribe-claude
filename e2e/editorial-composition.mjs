@@ -130,6 +130,41 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     ]);
     await payload.saveAs(outputDir + "/editorial-e5.json");
     check("E5-agent-export", "生成原生 Agent 发布请求", payload.suggestedFilename() === "editorial-publication.json");
+
+    // E6-A: exercise the same authored native tree in every trusted theme.
+    await page.getByRole("tab", { name: "样式" }).click();
+    const originalText = await canvas.locator(".editorial-document").innerText();
+    const originalIds = await canvas.locator("[data-editorial-id]").evaluateAll((nodes) => nodes.map((node) => node.dataset.editorialId));
+    const styles = [];
+    for (const theme of ["classic", "modern", "academic", "oriental", "technology", "knowledge", "custom"]) {
+      await page.locator(`.editorial-theme-choice[data-theme-id="${theme}"]`).click();
+      await waitForNoteReady(page);
+      const actual = await canvas.evaluate((el) => {
+        const title = getComputedStyle(el.querySelector(".editorial-title"));
+        const card = getComputedStyle(el.querySelector(".editorial-card"));
+        const root = getComputedStyle(el);
+        return { theme: el.dataset.editorialTheme, background: root.backgroundColor, ink: root.color,
+          titleFamily: title.fontFamily, titleWeight: title.fontWeight, padding: root.padding, radius: card.borderRadius,
+          ids: [...el.querySelectorAll("[data-editorial-id]")].map((node) => node.dataset.editorialId) };
+      });
+      styles.push(actual);
+      check("E6-A-" + theme, "主题切换保留原生模块和内容", actual.theme === theme &&
+        JSON.stringify(actual.ids) === JSON.stringify(originalIds) && await canvas.locator(".editorial-document").innerText() === originalText, JSON.stringify(actual));
+      if (theme !== "custom") await canvas.screenshot({ path: outputDir + "/editorial-e6-" + theme + ".png" });
+    }
+    check("E6-A-themes", "六种预设有不同版心、字体或卡片几何与色板",
+      new Set(styles.slice(0, 6).map((s) => s.background)).size === 6 &&
+      new Set(styles.slice(0, 6).map((s) => [s.titleFamily, s.titleWeight, s.padding, s.radius].join("|"))).size === 6);
+    await page.locator('.editorial-theme-choice[data-theme-id="technology"]').click();
+    await waitForNoteReady(page);
+    await page.getByRole("tab", { name: "导出" }).click();
+    const [darkDownload] = await Promise.all([
+      page.waitForEvent("download", { timeout: 60000 }),
+      page.getByRole("button", { name: "下载图片", exact: true }).click(),
+    ]);
+    const darkFile = outputDir + "/editorial-e6-technology-export.png";
+    await darkDownload.saveAs(darkFile);
+    check("E6-A-export", "深色主题经过相同字体嵌入和 PNG 导出流程", pngSize(darkFile).sig === "PNG");
     check("E3/E4/E5-errors", "杂志生成、编辑及导出无脚本错误", page.errors.length === 0, page.errors.join("; "));
   } finally {
     await context.close();

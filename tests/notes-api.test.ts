@@ -686,13 +686,14 @@ describe("native editorial publication v2", () => {
     const preflight = await call(request("POST", "/api/v2/notes/validate", { body, key: null }));
     expect(preflight.response.status).toBe(200);
     expect(preflight.body!.schemaVersion).toBe(2);
-    const options = { body, key: null, headers: { "Idempotency-Key": "native-1" } };
+    const options = { body: { ...body, appearance: { editorialTheme: "technology" } }, key: null, headers: { "Idempotency-Key": "native-1" } };
     const first = await call(request("POST", "/api/v2/notes", options));
     expect(first.response.status).toBe(201);
     expect(first.body!.document).toEqual(document);
     expect(first.body!.note).toBeUndefined();
     expect(first.body!.schemaVersion).toBe(2);
     expect(first.body!.settings.layout).toBe("editorial");
+    expect(first.body!.settings.editorialTheme).toBe("technology");
     expect(first.body!.visibility).toBe("unlisted");
     const stored = await env.DB!.prepare("SELECT note_json, schema_version FROM notes WHERE id = ?").bind(first.body!.id).first<{note_json: string; schema_version: number}>();
     expect(JSON.parse(stored!.note_json)).toEqual(document);
@@ -704,6 +705,7 @@ describe("native editorial publication v2", () => {
     expect((await call(request("POST", "/api/v1/notes", options))).response.status).toBe(422);
     const view = await call(request("GET", "/api/notes/" + first.body!.id, { key: null }));
     expect(view.body!.document).toEqual(document);
+    expect(view.body!.settings.editorialTheme).toBe("technology");
     expect(env.AI.run).not.toHaveBeenCalled();
     const removed = await call(request("DELETE", "/api/v1/notes/" + first.body!.id, { key: null, headers: { "X-Manage-Token": first.body!.manageToken } }));
     expect(removed.response.status).toBe(204);
@@ -767,5 +769,7 @@ describe("native editorial publication v2", () => {
     expect(spec.body!.paths).toHaveProperty("/api/v2/notes");
     expect(spec.body!.paths).toHaveProperty("/api/v2/notes/validate");
     expect(spec.body!.components.schemas.EditorialPublishRequest.required).toEqual(["schemaVersion", "document"]);
+    expect(spec.body!.components.schemas.Appearance.properties.editorialTheme.enum).toEqual(
+      ["classic", "modern", "academic", "oriental", "technology", "knowledge", "custom"]);
   });
 });

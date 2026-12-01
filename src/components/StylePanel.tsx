@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { STYLES } from "../../shared/options.ts";
-import { EDITORIAL_THEMES, type EditorialThemeId } from "../../shared/editorial-theme.ts";
+import { EDITORIAL_THEMES, editorialThemeVariables, resolveCanvasAppearance } from "../../shared/editorial-theme.ts";
 import { DOODLE_THEMES, type DoodleTheme } from "../../shared/themes.ts";
 import { ACCENTS, EN_FONTS, INKS, PAGE_SIZES, PAPERS, ZH_FONTS, type EnFontId, type PageSizeId, type ZhFontId } from "../config/appearance.ts";
 import { useT } from "../i18n/index.ts";
@@ -75,13 +75,31 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
       </fieldset>
 
       {editorial ? (
-        <label className="field">
-          <span>{t.style.editorialTheme}</span>
-          <select aria-label={t.style.editorialTheme} value={settings.editorialTheme} onChange={(e) => set({ editorialTheme: e.target.value as EditorialThemeId })}>
-            {EDITORIAL_THEMES.map((theme) => <option key={theme} value={theme}>{t.style.editorialThemes[theme]}</option>)}
-          </select>
+        <fieldset className="field">
+          <legend>{t.style.editorialTheme}</legend>
+          <div className="editorial-theme-grid">
+            {EDITORIAL_THEMES.map((theme) => {
+              const appearance = resolveCanvasAppearance({ ...settings, editorialTheme: theme });
+              return (
+                <label key={theme} data-theme-id={theme} className={`editorial-theme-choice${settings.editorialTheme === theme ? " is-active" : ""}`}>
+                  <input type="radio" name="editorial-theme" checked={settings.editorialTheme === theme}
+                    aria-label={t.style.editorialThemes[theme]} onChange={() => set({ editorialTheme: theme })} />
+                  <span className="editorial-theme-thumb" aria-hidden="true" style={{
+                    ...editorialThemeVariables(theme), "--paper": appearance.background, "--ink": appearance.ink,
+                  } as CSSProperties}>
+                    <span className="editorial-theme-thumb-hero"><i />Aa</span>
+                    <span className="editorial-theme-thumb-section" />
+                    <span className="editorial-theme-thumb-cards"><i /><i /></span>
+                    <span className="editorial-theme-thumb-panel" />
+                  </span>
+                  <strong>{t.style.editorialThemes[theme]}</strong>
+                  <small>{t.style.editorialThemeHints[theme]}</small>
+                </label>
+              );
+            })}
+          </div>
           <small className="hint">{t.style.editorialThemeHint}</small>
-        </label>
+        </fieldset>
       ) : null}
 
       {customPaper ? <fieldset className="field">

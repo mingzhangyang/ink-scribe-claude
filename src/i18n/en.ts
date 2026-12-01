@@ -475,9 +475,10 @@ export const en: Messages = {
   style: {
     layout: "Layout",
     editorialTheme: "Editorial theme",
-    editorialThemes: { classic: "Vintage magazine", custom: "Custom paper and ink" },
-    editorialThemeHint: "Vintage uses warm ivory, dark ink, terracotta and muted blue; custom keeps your paper and ink choices.",
-    editorialTypography: "Print fonts: Noto Serif SC for titles and body, Noto Sans SC for labels. Your handwriting fonts are retained for notebook layouts.",
+    editorialThemes: { classic: "Vintage magazine", modern: "Modern minimal", academic: "Academic journal", oriental: "Oriental aesthetic", technology: "Dark technology", knowledge: "Knowledge cards", custom: "Custom paper and ink" },
+    editorialThemeHints: { classic: "Warm paper · vintage print", modern: "White space · sans serif", academic: "Compact type · journal rules", oriental: "Quiet paper · vermilion", technology: "Dark canvas · cool accents", knowledge: "Rounded cards · clear hierarchy", custom: "Your own paper and ink" },
+    editorialThemeHint: "Switch typography, palette and layout instantly without changing content or calling AI.",
+    editorialTypography: "Themes use local Noto Serif SC and Noto Sans SC with real font weights. Your handwriting fonts are retained for notebook layouts.",
     editorialDecorationVariation: "Illustration and decoration variation",
     paper: "Paper",
     pageSize: "Page size",
