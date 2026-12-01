@@ -1,3 +1,4 @@
+import { openEditorTab } from "./editor-navigation.mjs";
 /**
  * D2 browser acceptance: actual content-tab insertion, editable parameters, per-note limit,
  * section anchoring and identical live-NotePage render. Standalone from CI: invoked by
@@ -13,7 +14,7 @@ export async function verifyDiagramEditor({ newPage, check, url, outputDir }) {
       // Diagram tools stay exclusively in the Content editor, never on the canvas.
       check("D2-" + viewport + "-clean-canvas", "No insertion action in canvas",
         await page.locator(".diagram-workspace-add").count() === 0);
-      await page.getByRole("tab", { name: cn ? "内容" : "Content", exact: true }).click();
+      await openEditorTab(page, "content");
       const quick = page.locator("#diagram-quick-insert");
       await quick.waitFor();
       check("D2-" + viewport + "-entry", "Compact Content-tab entry is collapsed by default",
@@ -109,13 +110,13 @@ export async function verifyDiagramEditor({ newPage, check, url, outputDir }) {
         && await noteDiagram.getAttribute("data-diagram-unapplied") === "true"
         && await noteDiagram.locator(".diagram-unapplied-badge").isVisible()
         && await noteDiagram.locator("svg").innerHTML() === beforeDraftSvg);
-      await page.getByRole("tab", { name: cn ? "导出" : "Export", exact: true }).click();
+      await openEditorTab(page, "export");
       check("D2-" + viewport + "-block-export", "Download, clipboard and sharing are blocked",
         await page.locator("#tabpanel-export").getByRole("button", { name: cn ? "下载图片" : "Download image" }).isDisabled()
         && await page.locator("#tabpanel-export").getByRole("button", { name: cn ? "复制到剪贴板" : "Copy to clipboard" }).isDisabled()
         && await page.locator(".share-fab").isDisabled()
         && await noteDiagram.getAttribute("data-diagram-unapplied") === "true");
-      await page.getByRole("tab", { name: cn ? "内容" : "Content", exact: true }).click();
+      await openEditorTab(page, "content");
       check("D2-" + viewport + "-resume-draft", "Returning from Export reopens the pending inspector",
         await second.locator(".diagram-expand").getAttribute("aria-expanded") === "true"
         && await numberStart.isVisible()
