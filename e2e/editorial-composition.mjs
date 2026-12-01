@@ -61,7 +61,58 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     await waitForNoteReady(page);
     check("E3-edit", "修改指标正文后恢复普通段落，保留修改内容",
       (await canvas.innerText()).includes("完成率：91%") && await canvas.locator('[data-editorial-block="steps"]').count() === 1);
-    check("E3-errors", "杂志生成与导出无脚本错误", page.errors.length === 0, page.errors.join("; "));
+    // E4 manual module authoring continues from the same AI-generated note.
+    await page.getByLabel("模块 3 类型", { exact: true }).selectOption("metrics");
+    await page.getByRole("button", { name: "编辑模块 3", exact: true }).click();
+    const metricEditor = page.locator('[data-module-section="2"]');
+    await metricEditor.getByLabel("第 2 项正文或数值", { exact: true }).fill("92%");
+    await metricEditor.getByRole("button", { name: "应用模块 3", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E4-metric", "结构化编辑指标后保留指标卡", await canvas.locator(".editorial-metric-value").allTextContents().then((values) => values.includes("92%")));
+
+    await page.getByLabel("模块 1 类型", { exact: true }).selectOption("columns-2-1");
+    await waitForNoteReady(page);
+    check("E4-ratio", "即时切换双栏比例", await canvas.locator(".editorial-ratio-2-1").count() === 1);
+
+    await page.getByLabel("模块 4 类型", { exact: true }).selectOption("card-grid");
+    await page.getByLabel("模块 4 卡片列数", { exact: true }).selectOption("3");
+    await waitForNoteReady(page);
+    check("E4-card-columns", "卡片列数可单独控制", await canvas.locator('[data-editorial-id="legacy-paragraph-3"] .editorial-grid-3').count() === 1);
+
+    await page.getByRole("button", { name: "编辑模块 4", exact: true }).click();
+    const cardsEditor = page.locator('[data-module-section="3"]');
+    await cardsEditor.getByLabel("第 1 项正文或数值", { exact: true }).fill("不应保存的修改");
+    await cardsEditor.getByRole("button", { name: "取消编辑", exact: true }).click();
+    check("E4-cancel", "取消结构化编辑不会写入正文", !(await canvas.innerText()).includes("不应保存的修改"));
+
+    await page.getByRole("button", { name: "在模块 1 后插入", exact: true }).click();
+    await page.getByLabel("段落 2 正文", { exact: true }).fill("新增的核心观点。");
+    await page.getByLabel("模块 2 类型", { exact: true }).selectOption("callout");
+    await waitForNoteReady(page);
+    check("E4-insert", "在任意模块后插入新模块", (await canvas.locator('[data-editorial-id="legacy-paragraph-1"]').innerText()).includes("新增的核心观点。"));
+    await page.locator(".section-editor").nth(1).getByRole("button", { name: "上移段落", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E4-move", "模块移动后内容及类型仍在一起", (await canvas.locator('[data-editorial-id="legacy-paragraph-0"]').innerText()).includes("新增的核心观点。"));
+    await page.getByRole("button", { name: "删除段落 1", exact: true }).click();
+    await page.getByRole("button", { name: "确认删除模块 1", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E4-remove", "确认删除模块后保留其他模块", !(await canvas.innerText()).includes("新增的核心观点。") &&
+      await canvas.locator('[data-editorial-block="steps"]').count() === 1);
+
+    await page.getByLabel("标题强调文字", { exact: true }).fill("知识");
+    await page.getByRole("button", { name: "应用标题强调", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E4-accent", "可修改标题强调片段", await canvas.locator(".editorial-title .editorial-emphasis").textContent() === "知识");
+
+    await page.getByRole("tab", { name: "导出" }).click();
+    const [editedDownload] = await Promise.all([
+      page.waitForEvent("download", { timeout: 60000 }),
+      page.getByRole("button", { name: "下载图片", exact: true }).click(),
+    ]);
+    const editedFile = outputDir + "/editorial-e4.png";
+    await editedDownload.saveAs(editedFile);
+    check("E4-export", "编辑后的混合模块可导出", pngSize(editedFile).sig === "PNG");
+    check("E3/E4-errors", "杂志生成、编辑及导出无脚本错误", page.errors.length === 0, page.errors.join("; "));
   } finally {
     await context.close();
   }

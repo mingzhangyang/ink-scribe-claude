@@ -1,4 +1,4 @@
-import { composeSection, validTitleAccent } from "./editorial-composition.ts";
+import { composeSection, isCardColumns, validTitleAccent } from "./editorial-composition.ts";
 import { DIAGRAM_LIMITS, validDiagramBlocks, type DiagramBlock } from "./diagram.ts";
 import { NOTE_LABELS, NOTE_LIMITS, noteLanguage, type NoteStructure } from "./note.ts";
 import { charLength } from "./text.ts";
@@ -180,7 +180,7 @@ function sectionBlock(section: NoteStructure["sections"][number], index: number)
           : { id: id + "-left", type: "paragraph", text: composition.parts[0] }],
         [{ id: id + "-right", type: "paragraph", text: composition.parts[1] }],
       ] };
-    case "card-grid": return { id, type: "card-grid", columns: composition.items.length === 2 ? 2 : composition.items.length === 3 ? 3 : 4, items: composition.items };
+    case "card-grid": return { id, type: "card-grid", columns: isCardColumns(section.cardColumns) ? section.cardColumns : composition.items.length === 2 ? 2 : composition.items.length === 3 ? 3 : 4, items: composition.items };
     case "steps": return { id, type: "steps", items: composition.items };
     case "metrics": return { id, type: "metrics", items: composition.items };
     case "comparison": return { id, type: "comparison", items: [composition.items[0], composition.items[1]] };
