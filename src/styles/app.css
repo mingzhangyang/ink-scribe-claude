@@ -1885,78 +1885,114 @@ html:has(.sheet[open]) {
   }
 }
 
+.mobile-editor-toolbar,
+.mobile-panel-heading {
+  display: none;
+}
+
 @media (max-width: 900px) {
+  .app:has(> .app-main) {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
   .app-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "workspace" "toolbar";
+    gap: 8px;
+    padding: 8px 8px 0;
+    overflow: hidden;
+  }
+
+  .app-main.mobile-panel-open {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 40%) auto;
+    grid-template-areas: "workspace" "side" "toolbar";
+  }
+
+  .app:has(> .app-main) .app-header { flex: none; }
+  .app-header .input-trigger { display: none; }
+
+  .app-main .workspace { min-height: 0; overflow: auto; }
+  .app-main .canvas { flex: 1 0 120px; }
+  .app-main .viewport { padding: 16px; }
+  .app-main .side-panel { display: none; }
+  .app-main.mobile-panel-open .side-panel {
+    display: flex;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 12px;
+  }
+
+  .app-main .tabs { display: none; }
+  .mobile-panel-heading {
+    display: flex;
+    position: sticky;
+    top: -12px;
+    z-index: 4;
+    background: var(--surface);
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    padding: 4px 0;
+  }
+
+  .mobile-editor-toolbar {
+    grid-area: toolbar;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius) var(--radius) 0 0;
+    padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-editor-toolbar button {
     display: flex;
     flex-direction: column;
-    height: auto;
-    /* 为固定在底部的“编辑原文”按钮留出空间 */
-    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    min-width: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
   }
 
-  .input-trigger {
-    position: fixed;
-    left: 16px;
-    right: 16px;
-    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-    z-index: 30;
-    max-width: 480px;
-    margin: 0 auto;
-    padding: 12px 16px;
-    font-size: 15px;
-    box-shadow: var(--shadow);
+  .mobile-editor-toolbar button.is-active {
+    background: var(--field-bg);
+    color: var(--text);
+    font-weight: 600;
   }
 
-  .fit-notice-anchor {
-    padding: 0 12px;
+  .mobile-editor-toolbar button:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: -2px;
   }
 
-  .toast {
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  .mobile-editor-toolbar svg {
+    width: 21px;
+    height: 21px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
-  /* 窄屏上画布不限高、整个页面滚动，粘性定位不起作用：加载提示固定在底部按钮上方，
-     笔记很长或页面已滚到下方时也能看到进度和取消按钮 */
-  .loading-overlay {
-    /* backdrop-filter 会让遮罩成为 fixed 子元素的定位参照，这里去掉 */
-    backdrop-filter: none;
-  }
-
-  .loading-card {
-    position: fixed;
-    top: auto;
-    left: 16px;
-    right: 16px;
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-    z-index: 31;
-    max-width: 480px;
-    margin: 0 auto;
-  }
-
-  /* 窄屏上画布不限高：适配提示固定在底部“编辑原文”按钮上方，加载提示出现时让位于它 */
-  .fit-notice-anchor {
-    position: fixed;
-    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-    z-index: 29;
-  }
-
-  .workspace {
-    min-height: 70vh;
-  }
-
-  /* 窄屏上页面贴满画布宽度：画布顶部留出浮动控件的位置，避免盖住标题；
-     底部留出右下角分享按钮的位置，避免盖住页面 */
-  .viewport {
-    padding-top: 48px;
-    padding-bottom: 80px;
-  }
-
-  .panel {
-    overflow: visible;
-  }
-
-  .tabs {
-    position: static;
+  .app-main .fit-notice-anchor { padding: 0 64px; }
+  .app:has(> .app-main) .toast,
+  .app:has(> .app-main) .pwa-update {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
 }
 
