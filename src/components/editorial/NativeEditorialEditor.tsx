@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { editorialFromNote, isEditorialDocument, type EditorialDocument } from "../../../shared/editorial.ts";
-import { nativeEditorialNote, moveEditorialBlock } from "../../../shared/native-editorial.ts";
+import { nativeEditorialNote } from "../../../shared/native-editorial.ts";
 import type { NoteStructure } from "../../../shared/note.ts";
 import { validateEditorialPublishRequest } from "../../../shared/publishing.ts";
 import { useNoteStore } from "../../state/store.ts";
@@ -34,6 +34,8 @@ export function UpgradeEditorial({ note }: { note: NoteStructure }) {
   </div>;
 }
 
+import { NativeBlockTree } from "./NativeBlockTree.tsx";
+
 export function NativeEditorialEditor({ note }: { note: NoteStructure }) {
   const t = useT().content.nativeEditorial;
   const document = note.editorialDocument!;
@@ -41,7 +43,7 @@ export function NativeEditorialEditor({ note }: { note: NoteStructure }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const settings = useNoteStore((s) => s.settings);
-  const commit = (next: EditorialDocument) => useNoteStore.getState().updateNote((current) =>
+  const commit = (next: EditorialDocument) => useNoteStore.getState().updateDiagram((current) =>
     current === note && isEditorialDocument(next) ? nativeEditorialNote(next, current) : current);
   function apply() {
     try {
@@ -70,13 +72,7 @@ export function NativeEditorialEditor({ note }: { note: NoteStructure }) {
   return <div className="panel-body content-editor native-editorial-controls">
     <h3>{t.heading}</h3>
     <p className="hint">{t.description}</p>
-    {document.blocks.map((block, i) => <div className="editor-row" key={block.id}>
-      <span className="native-block-label">{i + 1}. {block.type} · {block.id}</span>
-      <button type="button" className="icon-btn" disabled={draft !== null || i <= 1} aria-label={t.moveUp(i + 1)}
-        onClick={() => commit(moveEditorialBlock(document, block.id, -1))}>↑</button>
-      <button type="button" className="icon-btn" disabled={draft !== null || i === 0 || i === document.blocks.length - 1} aria-label={t.moveDown(i + 1)}
-        onClick={() => commit(moveEditorialBlock(document, block.id, 1))}>↓</button>
-    </div>)}
+    <NativeBlockTree document={document} commit={commit} disabled={draft !== null} />
     {draft === null ? <button type="button" className="btn btn-secondary" onClick={() => { setDraft(JSON.stringify(document, null, 2)); setMessage(""); }}>{t.editJson}</button> :
       <div className="field">
         <label className="field"><span id={jsonLabelId}>{t.jsonLabel}</span><textarea aria-labelledby={jsonLabelId} rows={16} spellCheck={false} className="native-json" value={draft} onChange={(event) => setDraft(event.target.value)} /></label>

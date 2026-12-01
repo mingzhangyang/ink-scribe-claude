@@ -293,3 +293,7 @@ draft/library backup round trips, a dark-theme v2 publication/read and browser
 switching with the same module tree, preview captures and dark PNG export.
 Pixel-level visual baselines and cross-browser/device acceptance are E6-F work;
 schematic selector thumbnails are not full document image previews.
+
+## E6-B native tree editor
+
+Native content uses validated tree transactions, sibling drag/reorder, nested column insertion, copy/delete, staged field editing and existing bounded note history. Advanced JSON remains available. Canvas clicks select blocks in the content tab. No schema change. Device and export regression verification remains required.

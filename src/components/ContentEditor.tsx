@@ -111,7 +111,7 @@ export function ContentEditor() {
     section: NoteSection; diagrams: NoteStructure["diagrams"];
   } | null>(null);
   if (!note) return null;
-  if (note.editorialDocument) return <NativeEditorialEditor key={JSON.stringify(note.editorialDocument)} note={note} />;
+  if (note.editorialDocument) return <NativeEditorialEditor key={noteSerial} note={note} />;
 
   const patch = (p: Partial<NoteStructure>) => updateNote((n) => {
     const next = { ...n, ...p };

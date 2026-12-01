@@ -88,6 +88,11 @@ export function EditorPage({ config, headerActions, onToast }: {
   return (
     <main
       className="app-main"
+      onClick={(event) => {
+        if (tab !== "content" || !useNoteStore.getState().note?.editorialDocument) return;
+        const target = event.target instanceof Element ? event.target.closest("[data-editorial-id]") : null;
+        if (target && pageRef.current?.contains(target)) window.dispatchEvent(new CustomEvent("native-editorial-select", { detail: target.getAttribute("data-editorial-id") }));
+      }}
       onDragEnter={(event) => {
         // 弹窗打开时由弹窗自己接收文件
         if (inputOpen || !isFileDrag(event)) return;

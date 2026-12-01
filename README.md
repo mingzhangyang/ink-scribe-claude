@@ -157,3 +157,5 @@ docs/        API、部署、模型评测、字体与导出说明
 多个标签页从同一版本编辑时，只有先提交的一页能保存，另一页显示冲突并保留当前编辑，恢复最新草稿前需要确认。
 “删除草稿并停止保存”会删除持久化内容，保留不含内容的关闭标记，阻止旧标签页恢复已删除内容；当前页面仍可编辑和导出。
 未知版本或损坏草稿不会被静默覆盖，用户可选择删除并重新开启。初次示例笔记不会自动生成草稿。
+
+E6-B: native editorial module tree and structured field editing (see [editorial roadmap](docs/editorial.md)).
