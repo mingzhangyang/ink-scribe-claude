@@ -32,8 +32,8 @@ function excludeEditorChrome(node: Node): boolean {
  */
 function snapshotNode(node: HTMLElement): HTMLElement {
   const clone = node.cloneNode(true) as HTMLElement;
-  clone.classList.remove("native-editor-selected");
-  clone.querySelectorAll(".native-editor-selected").forEach(el => el.classList.remove("native-editor-selected"));
+  clone.classList.remove("content-editor-selected");
+  clone.querySelectorAll(".content-editor-selected").forEach(el => el.classList.remove("content-editor-selected"));
   clone.setAttribute("aria-hidden", "true");
   clone.setAttribute("inert", "");
   Object.assign(clone.style, { position: "fixed", left: "-100000px", top: "0", pointerEvents: "none" });

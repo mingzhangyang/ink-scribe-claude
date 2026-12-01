@@ -2770,3 +2770,15 @@ a.brand {
 .check-field input { flex: none; accent-color: var(--primary-bg); }
 
 .native-editorial-controls { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+/* U2 — selection is editor chrome, not part of the rendered artwork. */
+.app-main .workspace .note-page [data-content-id] { cursor: pointer; }
+.section-editor > .editor-row > input { min-width: 0; }
+.content-editor-selected { outline: 2px dashed #5689c7; outline-offset: 2px; }
+.content-history { display: flex; gap: 8px; }
+.content-history .btn { flex: 1; }
+.content-locator select { width: 100%; min-width: 0; }
+.content-editor [data-content-field] { scroll-margin-top: 62px; scroll-margin-bottom: 82px; }
+@media (max-width: 900px) {
+  .content-history .btn, .content-locator select { min-height: 44px; }
+}

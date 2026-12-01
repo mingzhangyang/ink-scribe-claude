@@ -136,6 +136,20 @@ describe("D4/D5: atomic number-line editor and non-exportable drafts", () => {
     expect(hasPending()).toBe(false);
   });
 
+  it("retains valid drafts through text history but never resurrects invalidated drafts", () => {
+    const store = useNoteStore.getState();
+    useNumberLineDrafts.getState().setField(0, "step", "0");
+    store.updateNote(current => ({ ...current, title: "Edited title" }));
+    store.undoDiagram();
+    expect(hasPending()).toBe(true);
+    store.redoDiagram();
+    expect(hasPending()).toBe(true);
+    store.updateDiagram(current => updateTemplateParams(current, 0, "number-line", { step: 0.2 }));
+    expect(hasPending()).toBe(false);
+    store.undoDiagram();
+    expect(hasPending()).toBe(false);
+    expect(useNumberLineDrafts.getState().drafts).toEqual({});
+  });
   it("recognizes the painted unsaved badge only in the editor context", () => {
     const current = useNoteStore.getState();
     const block = current.note!.diagrams![0];

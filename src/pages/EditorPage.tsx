@@ -1,7 +1,8 @@
 import { CreationGuide } from "../components/CreationGuide.tsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PublicConfig } from "../../shared/api.ts";
+import { locateEditorialBlock } from "../../shared/native-editorial.ts";
 import { ApiRequestError, generateDoodle } from "../api.ts";
 import { ContentEditor } from "../components/ContentEditor.tsx";
 import { DraftBar } from "../components/DraftBar.tsx";
@@ -29,10 +30,57 @@ export function EditorPage({ config, headerActions, onToast }: {
   onToast: (message: string) => void;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<TabId>("style");
+  const note = useNoteStore(s => s.note);
+  const layout = useNoteStore(s => s.settings.layout);
   const noteSerial = useNoteStore(s => s.noteSerial);
-  const [selection, setSelection] = useState<{ id: string; serial: number } | null>(null);
-  const selectNative = (id: string) => setSelection({ id, serial: useNoteStore.getState().noteSerial });
+  const historyNavigation = useNoteStore(s => s.historyNavigation);
+  const [selection, setSelection] = useState<{ id: string; serial: number; history: number; jump: boolean; focus: boolean } | null>(null);
+  const lastJump = useRef<typeof selection>(null);
+  const currentSelection = selection?.serial === noteSerial ? selection : null;
+  const native = note?.editorialDocument;
+  const selectedId = native
+    ? "native:" + (currentSelection?.id.startsWith("native:") && locateEditorialBlock(native, currentSelection.id.slice(7)) ? currentSelection.id.slice(7) : native.blocks[0].id)
+    : currentSelection && currentSelection.history === historyNavigation && !currentSelection.id.startsWith("native:") ? currentSelection.id : undefined;
+  function selectContent(id?: string, jump = true, focus = false) {
+    if (!id) { setSelection(null); return; }
+    if (!jump && id === selectedId) return;
+    const state = useNoteStore.getState();
+    state.endDiagramTransaction();
+    setSelection({ id, serial: state.noteSerial, history: state.historyNavigation, jump, focus });
+  }
+
+  // Both document kinds use the same preview selection. The class is chrome
+  // only (no layout change), and is stripped from image export snapshots.
+  useLayoutEffect(() => {
+    if (tab !== "content" || !selectedId || !pageRef.current) return;
+    const matches = Array.from(pageRef.current.querySelectorAll<HTMLElement>("[data-content-id]"))
+      .filter(el => el.dataset.contentId === selectedId);
+    matches.forEach(el => el.classList.add("content-editor-selected"));
+    return () => matches.forEach(el => el.classList.remove("content-editor-selected"));
+  }, [tab, selectedId, note, layout]);
+
+  // Only explicit location requests scroll; typing, history navigation and
+  // ordinary focus changes must not pull the panel away from the user's field.
+  useEffect(() => {
+    if (tab !== "content" || !currentSelection?.jump || currentSelection.id !== selectedId || lastJump.current === currentSelection) return;
+    const frame = requestAnimationFrame(() => {
+      const targets = Array.from(panelRef.current?.querySelectorAll<HTMLElement>("[data-content-field]") ?? [])
+        .filter(el => el.dataset.contentField === selectedId);
+      const field = targets.at(-1);
+      if (!field) return;
+      lastJump.current = currentSelection;
+      field.scrollIntoView({ block: field.classList.contains("section-editor") ? "start" : "center" });
+      if (currentSelection.focus && !window.matchMedia("(max-width: 900px)").matches) {
+        const control = field.matches("input, textarea") ? field
+          : field.classList.contains("section-editor") ? field.querySelector<HTMLElement>(".editorial-module-controls select:not([disabled]), .editorial-module-controls textarea")
+          : field.tagName === "FIELDSET" ? null : field.querySelector<HTMLElement>("input:not([disabled]), textarea:not([disabled]), select:not([disabled])");
+        control?.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [tab, currentSelection, selectedId]);
   const [fit, setFit] = useState<NoteFitState | null>(null);
   const [inputOpen, setInputOpen] = useState(false);
   const [pageDrop, setPageDrop] = useState(false);
@@ -92,12 +140,11 @@ export function EditorPage({ config, headerActions, onToast }: {
     <main
       className="app-main"
       onClick={(event) => {
-        if (!useNoteStore.getState().note?.editorialDocument) return;
-        const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-editorial-id]") : null;
-        if (!target?.dataset.editorialId || !pageRef.current?.contains(target)) return;
-        selectNative(target.dataset.editorialId);
+        if (inputOpen || !(event.target instanceof Element) || event.target.closest(".sticker, .sticker-selection, [data-export-ignore='true']")) return;
+        const target = event.target.closest<HTMLElement>("[data-content-id]");
+        if (!target?.dataset.contentId || !pageRef.current?.contains(target)) return;
+        selectContent(target.dataset.contentId, true, true);
         setTab("content");
-        if (window.matchMedia("(max-width: 900px)").matches) requestAnimationFrame(() => window.document.getElementById("tab-content")?.scrollIntoView({ block: "start" }));
       }}
       onDragEnter={(event) => {
         // 弹窗打开时由弹窗自己接收文件
@@ -132,10 +179,10 @@ export function EditorPage({ config, headerActions, onToast }: {
             </button>
           ))}
         </div>
-        <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        <div ref={panelRef} role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === "style" ? <StylePanel doodleEnabled={config.doodleEnabled} onRequestAiDoodle={() => void requestMainDoodle()} /> : null}
           {tab === "stickers" ? <StickerPanel doodleEnabled={config.doodleEnabled} /> : null}
-          {tab === "content" ? <ContentEditor selectedId={selection?.serial === noteSerial ? selection.id : undefined} onSelect={selectNative} /> : null}
+          {tab === "content" ? <ContentEditor key={noteSerial} selectedId={selectedId} onSelect={selectContent} /> : null}
           {tab === "export" ? <ExportPanel pageRef={pageRef} fit={fit} /> : null}
         </div>
       </aside>

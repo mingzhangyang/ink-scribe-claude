@@ -4,13 +4,13 @@ import { hashString } from "../../lib/random.ts";
 import { DiagramBlockView } from "../note/DiagramBlock.tsx";
 import { HandContent } from "../note/HandText.tsx";
 
-function Text({ children, className }: { children: string; className?: string }) {
-  return <span className={className} data-fit-text>{children}</span>;
+function Text({ children, className, editTarget }: { children: string; className?: string; editTarget?: string }) {
+  return <span className={className} data-content-id={editTarget} data-fit-text>{children}</span>;
 }
 
-function Card({ card, number }: { card: EditorialCard; number?: number }) {
+function Card({ card, number, editTarget }: { card: EditorialCard; number?: number; editTarget?: string }) {
   return (
-    <div className="editorial-card">
+    <div className="editorial-card" data-content-id={editTarget}>
       {number !== undefined ? <Text className="editorial-number">{String(number).padStart(2, "0")}</Text> : null}
       {card.eyebrow ? <Text className="editorial-eyebrow">{card.eyebrow}</Text> : null}
       <strong><Text>{card.title}</Text></strong>
@@ -21,8 +21,8 @@ function Card({ card, number }: { card: EditorialCard; number?: number }) {
 
 /** Deterministic flow renderer; accepts only the typed, validated content contract.
  * The surrounding canvas owns page size, paper, fonts, fit and export. */
-export function EditorialDocumentView({ document, seed, naturalness = 0, footer }: {
-  document: EditorialDocument; seed: number; naturalness?: number; footer?: ReactNode;
+export function EditorialDocumentView({ document, seed, naturalness = 0, projected = false, footer }: {
+  document: EditorialDocument; seed: number; naturalness?: number; projected?: boolean; footer?: ReactNode;
 }) {
   // Highlight palette slots follow reading order, including in column groups.
   const offsets = new Map<string, number>();
@@ -37,6 +37,18 @@ export function EditorialDocumentView({ document, seed, naturalness = 0, footer 
   };
   document.blocks.forEach(count);
 
+  // The deterministic legacy projection keeps NoteStructure authoritative.
+  // Map each projected root back to its originating field, not to a native ID.
+  // Nested column leaves inherit their root's target. Native IDs stay opaque.
+  const editTarget = (block: EditorialBlock): string | undefined => {
+    if (!projected) return "native:" + block.id;
+    if (block.type === "hero") return "title";
+    if (block.id === "legacy-cues") return "cues";
+    if (block.id === "legacy-summary") return "summary";
+    if (block.type === "diagram") return "section:" + block.diagram.afterSection;
+    const match = /^legacy-(heading|paragraph)-(\d+)$/.exec(block.id);
+    return match ? (match[1] === "heading" ? "heading:" : "section:") + match[2] : undefined;
+  };
   const render = (block: EditorialBlock): ReactNode => {
     const blockSeed = (seed + hashString(block.id)) >>> 0;
     let content: ReactNode;
@@ -48,7 +60,7 @@ export function EditorialDocumentView({ document, seed, naturalness = 0, footer 
             <Text key={i} className={run.tone === "accent" ? "editorial-emphasis" : undefined}>{run.text}</Text>
           ))}</h1>
           {block.subtitle ? <Text className="editorial-eyebrow">{block.subtitle}</Text> : null}
-          {block.date ? <Text className="editorial-date">{block.date}</Text> : null}
+          {block.date ? <Text className="editorial-date" editTarget={projected ? "date" : undefined}>{block.date}</Text> : null}
         </header>;
         break;
       case "section-header":
@@ -69,7 +81,7 @@ export function EditorialDocumentView({ document, seed, naturalness = 0, footer 
       case "card-grid":
         content = <>{block.title ? <h2 className="editorial-small-heading"><Text>{block.title}</Text></h2> : null}
           <div className={"editorial-grid editorial-grid-" + block.columns}>
-            {block.items.map((card, i) => <Card key={i} card={card} />)}
+            {block.items.map((card, i) => <Card key={i} card={card} editTarget={projected && block.id === "legacy-cues" ? `cue:${i}` : undefined} />)}
           </div></>;
         break;
       case "steps":
@@ -114,7 +126,7 @@ export function EditorialDocumentView({ document, seed, naturalness = 0, footer 
         return exhaustive;
       }
     }
-    return <div key={block.id} className="editorial-block" data-editorial-block={block.type} data-editorial-id={block.id}>{content}</div>;
+    return <div key={block.id} className="editorial-block" data-editorial-block={block.type} data-editorial-id={block.id} data-content-id={editTarget(block)}>{content}</div>;
   };
 
   return (

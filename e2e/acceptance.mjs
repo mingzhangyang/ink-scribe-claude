@@ -302,6 +302,61 @@ await waitForNoteReady(page);
 check("F-editorial-back", "恢复版式原风格后保持原始笔记与纸墨", await page.locator(".layout-classic-cornell .note-title").count() === 1 &&
   await page.locator(".editorial-document").count() === 0 &&
   await page.locator(".note-page").evaluate((el) => el.classList.contains("paper-kraft") && el.style.getPropertyValue("--ink") === "#451A03"));
+// U2: all five compatible layouts locate the same NoteStructure fields.
+const styleTab = page.getByRole("tab", { name: "样式", exact: true });
+const contentPanel = page.locator(".content-editor");
+const locateContent = contentPanel.getByLabel("选择内容", { exact: true });
+for (const layoutName of [/混合康奈尔/, /经典康奈尔/, /自由手账/, /简约手札/, /杂志海报/]) {
+  await styleTab.click();
+  await page.getByRole("radio", { name: layoutName }).click();
+  await waitForNoteReady(page);
+  const title = page.locator('.note-page [data-content-id="title"]').first();
+  await page.locator(".note-page .note-title").first().click();
+  check("U2-title-" + layoutName.source, "画布点选定位标题", await locateContent.inputValue() === "title" &&
+    await title.evaluate(el => el.classList.contains("content-editor-selected")));
+  const body = page.locator('.note-page [data-content-id="section:0"]').first();
+  await (layoutName.source === "杂志海报" ? body : body.locator(".hand-content").first()).click();
+  check("U2-body-" + layoutName.source, "画布点选定位段落或海报模块", await locateContent.inputValue() === "section:0" &&
+    await body.evaluate(el => el.classList.contains("content-editor-selected")));
+}
+await styleTab.click();
+await page.getByRole("radio", { name: /经典康奈尔/ }).click();
+await waitForNoteReady(page);
+await page.locator('.note-page [data-content-id="title"]').click();
+const u2TitleInput = contentPanel.locator('[data-content-field="title"] input');
+const u2OriginalTitle = await u2TitleInput.inputValue();
+await u2TitleInput.fill("U2 history");
+await u2TitleInput.press("End");
+await u2TitleInput.pressSequentially(" test");
+await contentPanel.locator('[data-content-field="date"] input').focus();
+const u2History = contentPanel.locator(".content-history");
+await u2History.getByRole("button", { name: "撤销", exact: true }).click();
+check("U2-undo", "一次撤销恢复整个标题输入会话", await u2TitleInput.inputValue() === u2OriginalTitle);
+await u2History.getByRole("button", { name: "重做", exact: true }).click();
+check("U2-redo", "重做恢复标题编辑", await u2TitleInput.inputValue() === "U2 history test");
+await u2History.getByRole("button", { name: "撤销", exact: true }).click();
+await locateContent.selectOption("section:0");
+const u2Sections = contentPanel.locator(".section-editor");
+const u2Count = await u2Sections.count();
+const u2Copy = u2Sections.first().getByRole("button", { name: "复制段落 1", exact: true });
+if (await u2Copy.isEnabled()) {
+  const body = await u2Sections.first().locator("textarea").inputValue();
+  await u2Copy.click();
+  check("U2-copy", "复制段落并定位副本", await u2Sections.count() === u2Count + 1 &&
+    await u2Sections.nth(1).locator("textarea").inputValue() === body && await locateContent.inputValue() === "section:1");
+  await u2History.getByRole("button", { name: "撤销", exact: true }).click();
+  check("U2-copy-undo", "撤销复制恢复原段落", await u2Sections.count() === u2Count);
+}
+const u2Viewport = page.viewportSize();
+await page.setViewportSize({ width: 390, height: 844 });
+await styleTab.click();
+await waitForNoteReady(page);
+await page.locator('.note-page [data-content-id="section:0"] .hand-content').first().click();
+check("U2-mobile", "手机点选打开内容面板且不强制弹出键盘", await locateContent.inputValue() === "section:0" &&
+  await contentPanel.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && !el.contains(document.activeElement)));
+if (u2Viewport) await page.setViewportSize(u2Viewport);
+await styleTab.click();
+await waitForNoteReady(page);
 // Verify exactly two rows of four swatches across desktop, narrow sidebar and phone.
 const paperGridAtWidths = [];
 for (const width of [1600, 1024, 375]) {

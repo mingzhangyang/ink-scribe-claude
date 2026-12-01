@@ -277,6 +277,9 @@ export const zh = {
   },
 
   content: {
+    chooseContent: "选择内容",
+    chooseContentHint: "定位内容…",
+    clickToEdit: "点选画布中的标题、线索、段落或总结，即可定位编辑。修改可撤销。",
     nativeEditorial: {
       heading: "海报内容", description: "点选作品中的模块，或从下方选择。修改即时保存，可随时撤销。",
       upgrade: "升级为原生海报", upgradeHint: "将当前已应用的海报模块转换为独立文档；升级后使用原生编辑器，不再切换为手写笔记。建议先保存副本。",
@@ -327,7 +330,7 @@ export const zh = {
       titleAccent: "标题强调文字", titleAccentHint: "填写标题中唯一出现的片段（不能是整个标题），留空可取消强调。",
       applyAccent: "应用标题强调", clearAccent: "清除强调",
       addModule: "+ 添加空白模块", insertAfter: "+ 在下方插入模块", insertAfterLabel: (i: number) => `在模块 ${i} 后插入`,
-      removeWarning: "删除此模块会移除其中的正文，无法撤销。", confirmRemove: (i: number) => `确认删除模块 ${i}`,
+      removeWarning: "删除此模块会移除其中的正文，可通过撤销恢复。", confirmRemove: (i: number) => `确认删除模块 ${i}`,
     },
     title: "标题",
     date: "日期",
@@ -344,8 +347,10 @@ export const zh = {
     headingLabel: (i: number) => `段落 ${i} 小标题`,
     moveUp: "上移段落",
     moveDown: "下移段落",
+    copySection: (i: number) => `复制段落 ${i}`,
+    copySectionLimit: "复制将超出段落或示意图数量上限。",
     removeSection: (i: number) => `删除段落 ${i}`,
-    sectionRemovesDiagrams: (count: number) => `此段落附有 ${count} 张示意图。删除段落也会永久删除这些示意图。`,
+    sectionRemovesDiagrams: (count: number) => `此段落附有 ${count} 张示意图。删除段落也会移除这些示意图，可通过撤销恢复。`,
     confirmRemoveSectionWithDiagrams: (i: number) => `确认删除段落 ${i} 及示意图`,
     cancelRemoveSection: "取消",
     bodyLabel: (i: number) => `段落 ${i} 正文`,

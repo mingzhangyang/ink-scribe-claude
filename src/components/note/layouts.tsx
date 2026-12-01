@@ -160,7 +160,7 @@ function Minimal({ note, labels, seed, naturalness, decorationNaturalness = natu
 
 /** Render native content or the non-destructive notebook projection. */
 function Editorial({ note, seed, naturalness, decorationNaturalness = naturalness, doodle }: LayoutProps) {
-  return <EditorialDocumentView document={note.editorialDocument ?? editorialFromNote(note)} seed={seed} naturalness={naturalness}
+  return <EditorialDocumentView document={note.editorialDocument ?? editorialFromNote(note)} projected={!note.editorialDocument} seed={seed} naturalness={naturalness}
     footer={<DoodleSlot doodle={doodle} seed={seed} naturalness={decorationNaturalness} />} />;
 }
 

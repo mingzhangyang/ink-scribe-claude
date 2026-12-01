@@ -129,3 +129,14 @@ export const useNumberLineDrafts = create<NumberLineDraftState>((set, get) => ({
     return true;
   },
 }));
+
+// A history snapshot can restore an earlier params object by reference. Remove
+// invalidated drafts when their source disappears so Undo/Redo cannot resurrect
+// unapplied input. Unrelated text/caption edits retain valid pending drafts.
+useNoteStore.subscribe((state, previous) => {
+  if (state.note === previous.note && state.noteSerial === previous.noteSerial) return;
+  const { drafts } = useNumberLineDrafts.getState();
+  const entries = Object.entries(drafts);
+  const active = entries.filter(([index]) => activeNumberLineDraft(state.note, state.noteSerial, Number(index), drafts) !== null);
+  if (active.length !== entries.length) useNumberLineDrafts.setState({ drafts: Object.fromEntries(active) });
+});

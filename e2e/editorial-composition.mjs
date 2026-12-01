@@ -139,7 +139,7 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     check("E5-native", "原生升级并编辑超过六个顶层模块", await canvas.locator(".editorial-document > .editorial-block").count() > 6 && (await extra.innerText()).includes("原生扩展模块"));
     await page.getByRole("tab", { name: "样式" }).click();
     await extra.click();
-    check("E6-B-selection", "从画布直接选择模块并打开内容面板", await picker.inputValue() === id && await extra.evaluate(el => el.classList.contains("native-editor-selected")));
+    check("E6-B-selection", "从画布直接选择模块并打开内容面板", await picker.inputValue() === id && await extra.evaluate(el => el.classList.contains("content-editor-selected")));
     const bodyField = panel.getByLabel("正文", { exact: true });
     await bodyField.fill("原生可视化");
     await extra.getByText("原生可视化", { exact: true }).waitFor({ state: "visible" });
