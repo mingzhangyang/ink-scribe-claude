@@ -32,6 +32,11 @@ export function EditorPage({ config, headerActions, onToast }: {
   const pageRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<TabId>("style");
+  const [panelOpen, setPanelOpen] = useState(false);
+  function openTab(id: TabId) {
+    setTab(id);
+    setPanelOpen(true);
+  }
   const note = useNoteStore(s => s.note);
   const layout = useNoteStore(s => s.settings.layout);
   const noteSerial = useNoteStore(s => s.noteSerial);
@@ -132,19 +137,20 @@ export function EditorPage({ config, headerActions, onToast }: {
 
   function onSubmitted() {
     closeInput();
+    setPanelOpen(false);
     // 窄屏上画布可能已滚出视野：滚回画布，让用户看到生成进度
     pageRef.current?.closest(".workspace")?.scrollIntoView({ block: "nearest" });
   }
 
   return (
     <main
-      className="app-main"
+      className={`app-main${panelOpen ? " mobile-panel-open" : ""}`}
       onClick={(event) => {
         if (inputOpen || !(event.target instanceof Element) || event.target.closest(".sticker, .sticker-selection, [data-export-ignore='true']")) return;
         const target = event.target.closest<HTMLElement>("[data-content-id]");
         if (!target?.dataset.contentId || !pageRef.current?.contains(target)) return;
         selectContent(target.dataset.contentId, true, true);
-        setTab("content");
+        openTab("content");
       }}
       onDragEnter={(event) => {
         // 弹窗打开时由弹窗自己接收文件
@@ -156,9 +162,13 @@ export function EditorPage({ config, headerActions, onToast }: {
       {/* 宽屏上“撰写”位于顶栏菜单左侧，窄屏上固定在屏幕底部 */}
       {headerActions ? createPortal(<InputTrigger onOpen={openInput} />, headerActions) : null}
       {hasNote ? <Workspace pageRef={pageRef} fit={fit} onFitChange={setFit} onEditInput={openInput} onToast={onToast} /> : <section className="workspace" />}
-      <aside className="panel side-panel" aria-label={t.editor.panelLabel}>
+      <aside id="editor-tools" className="panel side-panel" aria-label={t.editor.panelLabel}>
+        <div className="mobile-panel-heading">
+          <strong>{t.editor.tabs[tab]}</strong>
+          <button type="button" className="icon-btn" aria-label={t.input.close} onClick={() => setPanelOpen(false)}>×</button>
+        </div>
         <CreationGuide fit={fit} onCompose={openInput} onExport={() => {
-          setTab("export");
+          openTab("export");
           requestAnimationFrame(() => document.getElementById("tab-export")?.focus());
         }} />
         <DraftBar />
@@ -186,6 +196,22 @@ export function EditorPage({ config, headerActions, onToast }: {
           {tab === "export" ? <ExportPanel pageRef={pageRef} fit={fit} /> : null}
         </div>
       </aside>
+      <div className="mobile-editor-toolbar" role="group" aria-label={t.editor.panelLabel}>
+        <button type="button" aria-haspopup="dialog" onClick={openInput}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L20 8l-4-4Z M13 7l4 4" /></svg>
+          <span>{t.input.open}</span>
+        </button>
+        {TABS.map(id => (
+          <button key={id} type="button" aria-controls="editor-tools" aria-expanded={panelOpen && tab === id}
+            className={panelOpen && tab === id ? "is-active" : ""}
+            onClick={() => panelOpen && tab === id ? setPanelOpen(false) : openTab(id)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {id === "style" ? <path d="M4 7h16M4 17h16M8 4v6m8 4v6" /> : id === "stickers" ? <path d="M20 14V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9l6-7Zm-6 7v-5a2 2 0 0 1 2-2h4M8 8h.01M14 8h.01M8 12q3 3 6 0" /> : id === "content" ? <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" /> : <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />}
+            </svg>
+            <span>{t.editor.tabs[id]}</span>
+          </button>
+        ))}
+      </div>
       <Sheet open={inputOpen} onClose={closeInput} labelledBy="input-title" className="input-sheet">
         <InputPanel
           maxChars={config.maxInputChars}
