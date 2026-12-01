@@ -236,6 +236,24 @@ check("F-editorial-print", "复古杂志暖白底、真粗宋体与本地黑体�
   printAppearance.family.includes("Noto Serif SC Variable") && printAppearance.weight === "800" &&
   printAppearance.fonts.some((font) => font.includes("Noto Serif SC Variable")) &&
   printAppearance.fonts.some((font) => font.includes("Noto Sans SC Variable")), JSON.stringify(printAppearance));
+// Without an explicit choice, switching layouts must retain the legacy notebook appearance.
+await page.getByRole("radio", { name: /经典康奈尔/ }).click();
+await waitForNoteReady(page);
+check("U1-inherited-default", "未选择共享主题时保留旧笔记纸墨", await page.locator(".note-page").evaluate(el =>
+  el.dataset.canvasTheme === undefined && el.classList.contains("paper-kraft") &&
+  el.style.getPropertyValue("--ink") === "#451A03"));
+await page.getByRole("radio", { name: /杂志海报/ }).click();
+await waitForNoteReady(page);
+const inheritedClassic = page.locator('.editorial-theme-choice[data-theme-id="classic"]');
+const wasChecked = await inheritedClassic.locator("input").isChecked();
+await inheritedClassic.click();
+await page.getByRole("radio", { name: /经典康奈尔/ }).click();
+await waitForNoteReady(page);
+check("U1-inherited-selection", "直接选择已选中的继承主题后跨版式共享", wasChecked &&
+  await page.locator(".note-page").evaluate(el => el.classList.contains("layout-classic-cornell") &&
+    el.dataset.canvasTheme === "classic" && el.style.getPropertyValue("--paper") === "#FAF7EF"));
+await page.getByRole("radio", { name: /杂志海报/ }).click();
+await waitForNoteReady(page);
 await page.locator('.editorial-theme-choice[data-theme-id="custom"]').click();
 await waitForNoteReady(page);
 const customAppearance = await page.locator(".note-page").evaluate((el) => ({

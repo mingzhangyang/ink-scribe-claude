@@ -84,10 +84,15 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
             const appearance = resolveCanvasAppearance({ ...settings, canvasTheme: theme, customPaperInk: false });
             const name = theme === "original" ? t.style.originalTheme : t.style.editorialThemes[theme];
             const hint = theme === "original" ? t.style.originalThemeHint : t.style.editorialThemeHints[theme];
+            const selectTheme = () => set({ canvasTheme: theme, editorialTheme: theme === "original" ? DEFAULT_EDITORIAL_THEME : theme });
             return (
               <label key={theme} data-theme-id={theme} className={"editorial-theme-choice" + (selectedTheme === theme ? " is-active" : "")} title={hint}>
                 <input type="radio" name="editorial-theme" checked={selectedTheme === theme}
-                  aria-label={name} onChange={() => set({ canvasTheme: theme, editorialTheme: theme === "original" ? DEFAULT_EDITORIAL_THEME : theme })} />
+                  aria-label={name} onChange={selectTheme}
+                  onClick={() => {
+                    // Activating an already checked inherited theme does not fire change.
+                    if (settings.canvasTheme === undefined && selectedTheme === theme) selectTheme();
+                  }} />
                 <span className="editorial-theme-thumb" aria-hidden="true" style={{
                   ...editorialThemeVariables(appearance.editorialTheme ?? "custom"),
                   ...appearance.variables, "--paper": appearance.background, "--ink": appearance.ink,
