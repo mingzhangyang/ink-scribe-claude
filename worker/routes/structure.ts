@@ -2,7 +2,7 @@ import type { StructureRequest, StructureResponse } from "../../shared/api.ts";
 import { structureLocally } from "../../shared/heuristic.ts";
 import { structureSchemaForStyle, normalizeGeneratedNote, noteLanguage, type NoteStructure } from "../../shared/note.ts";
 import { DETAILS, isOneOf, LANGUAGES, STYLES, TEMPLATES, type Language } from "../../shared/options.ts";
-import { charLength, cleanText, detectLanguage } from "../../shared/text.ts";
+import { charLength, detectLanguage, normalizeStructureSource } from "../../shared/text.ts";
 import { runJsonTask, type AiBinding } from "../ai.ts";
 import { AppError, jsonResponse, readJsonBody } from "../http.ts";
 import { buildStructureMessages } from "../prompts.ts";
@@ -29,7 +29,7 @@ export function validateStructureRequest(body: unknown, maxInputChars: number): 
   if (length > maxInputChars) {
     throw new AppError(413, "TEXT_TOO_LONG", `文本过长（${length} 字），请控制在 ${maxInputChars} 字以内。`);
   }
-  const text = cleanText(record.text, maxInputChars, { multiline: true, keepMarkup: true, keepIndent: true });
+  const text = normalizeStructureSource(record.text);
   if (charLength(text) < 2) {
     throw new AppError(400, "INVALID_REQUEST", "文本内容过短，无法整理。");
   }

@@ -21,6 +21,12 @@ export function normalizeLineBreaks(text: string): string {
   return text.replace(/\r\n?|[\u000B\u000C\u0085\u2028\u2029]/g, "\n");
 }
 
+/** Canonical generation source: preserve markup, indentation and physical lines.
+ * Request length limits are enforced separately, before cleaning. */
+export function normalizeStructureSource(text: string): string {
+  return cleanText(text, text.length, { multiline: true, keepMarkup: true, keepIndent: true });
+}
+
 export function cleanText(value: unknown, maxChars: number, options: CleanOptions = {}): string {
   if (typeof value !== "string" && typeof value !== "number") return "";
   let text = normalizeLineBreaks(String(value)).replace(CONTROL_CHARS, "");

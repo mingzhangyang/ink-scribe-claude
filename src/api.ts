@@ -13,6 +13,7 @@ import { nativeEditorialNote } from "../shared/native-editorial.ts";
 import { validateEditorialPublishedContent, validatePublishedContent } from "../shared/publishing.ts";
 import { sanitizeSettings, type Settings } from "../shared/settings.ts";
 import { normalizeStickers, type StickerItem } from "../shared/stickers.ts";
+import { normalizeStructureSource } from "../shared/text.ts";
 import type { RequestError } from "./state/store.ts";
 
 const CLIENT_TIMEOUT_MS = 120_000;
@@ -78,7 +79,7 @@ async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): P
  */
 export async function structureText(request: StructureRequest, signal?: AbortSignal): Promise<StructureResponse> {
   const response = await postJson<Partial<StructureResponse> | undefined>("/api/structure", request, signal);
-  const checked = normalizeGeneratedNote(response?.note, request.text, request.style ?? "hybrid-cornell");
+  const checked = normalizeGeneratedNote(response?.note, normalizeStructureSource(request.text), request.style ?? "hybrid-cornell");
   if (!checked.ok || !response?.meta) {
     throw new ApiRequestError({ code: "AI_OUTPUT_INVALID", message: "服务返回的笔记结构无效，请重试。", requestId: response?.meta?.requestId });
   }
