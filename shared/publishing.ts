@@ -4,6 +4,7 @@ import { DEFAULT_EDITORIAL_THEME, EDITORIAL_THEMES } from "./editorial-theme.ts"
 import { DOODLE_FILLS, DOODLE_LIMITS, DOODLE_STROKES, type DoodleSpec } from "./doodle.ts";
 import { DIAGRAM_LIMITS, SHORT_FORCE_CALLOUT, matchesNumberIncrement, validDiagramPrimitive, type DiagramBlock } from "./diagram.ts";
 import { NOTE_LIMITS, type NoteStructure } from "./note.ts";
+import { composeSection, SECTION_PRESENTATIONS, validTitleAccent } from "./editorial-composition.ts";
 import { STYLES, TEMPLATES, type Template } from "./options.ts";
 import type { Settings } from "./settings.ts";
 import { MAX_STICKERS, MAX_STICKER_Y, STICKER_TYPES, STICKER_VARIANTS, type StickerItem } from "./stickers.ts";
@@ -145,6 +146,7 @@ const diagramsSchema: Schema = { type: "array", maxItems: DIAGRAM_LIMITS.maxBloc
 
 const noteSchema = object({
   title: plainText(NOTE_LIMITS.title, 1),
+  titleAccent: { ...plainText(NOTE_LIMITS.title, 1), description: "Optional exact unique substring of title, not the entire title; editorial layout only." },
   date: plainText(NOTE_LIMITS.date, 1),
   cues: { type: "array", maxItems: NOTE_LIMITS.maxCues,
     items: object({ keyword: plainText(NOTE_LIMITS.cueKeyword, 1), note: plainText(NOTE_LIMITS.cueNote) }) },
@@ -152,6 +154,7 @@ const noteSchema = object({
     items: object({
       heading: plainText(NOTE_LIMITS.heading, 1),
       content: plainText(NOTE_LIMITS.content, 1, true),
+      presentation: { ...choices(SECTION_PRESENTATIONS), description: "Optional editorial layout. columns/intro: two paragraphs separated by a blank line; card-grid/comparison: 2–8/2 label: body lines; steps: sequential numbered label: body lines; metrics: 2–4 label: compact numeric value lines; callout/quote: one plain line. Specialized roles require empty highlights. Verify facts before publishing." },
       highlights: { type: "array", maxItems: NOTE_LIMITS.maxHighlights, items: plainText(NOTE_LIMITS.highlight, 1),
         description: "Distinct phrases that each retain at least one non-overlapping match within a rendered content line after list markers are removed (Unicode case-insensitive). Earlier highlights take precedence over later overlapping matches." },
     }, ["content", "highlights"]) },
@@ -347,7 +350,11 @@ function checkDoodle(doodle: DoodleSpec, path: string, issues: ValidationIssue[]
 }
 
 function checkNote(note: NoteStructure, path: string, issues: ValidationIssue[]): void {
+  if (note.titleAccent !== undefined && !validTitleAccent(note.title, note.titleAccent))
+    issue(issues, path + ".titleAccent", "INVALID_EDITORIAL_PRESENTATION", "Use an exact unique substring of title, not the whole title.");
   note.sections.forEach((section, index) => {
+    if (section.presentation !== undefined && !composeSection(section, section.presentation))
+      issue(issues, path + ".sections[" + index + "].presentation", "INVALID_EDITORIAL_PRESENTATION", "Content must match the selected module format; use paragraph to preserve arbitrary content and inline highlights.");
     const lines = parseContentLines(section.content).flatMap((line) => line.kind === "gap" ? [] : [line.text]);
     const renderedHighlights = new Set(lines.flatMap((line) => splitHighlights(line, section.highlights)
       .flatMap((run) => run.highlight === null ? [] : [run.highlight])));

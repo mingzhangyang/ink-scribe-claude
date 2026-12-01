@@ -14,7 +14,7 @@ import {
 import { DOODLE_THEMES } from "../shared/themes.ts";
 import { ACCENTS, highlightColors, highlightSlot, PAPERS } from "../shared/appearance.ts";
 import { NOTE_LIMITS } from "../shared/note.ts";
-import { fetchPublishedNote } from "../src/api.ts";
+import { fetchPublishedNote, structureText } from "../src/api.ts";
 import { FORMULA_TEXT, GREEK_LETTERS, layoutText, missingGlyphs } from "../src/stickers/art/glyphs.ts";
 import { effectiveScale, MAX_CANVAS_DIMENSION } from "../src/export/scale.ts";
 import { builtinDoodle } from "../src/doodles/library.ts";
@@ -332,5 +332,19 @@ describe("fetchPublishedNote", () => {
     const viewable = await fetchPublishedNote("A".repeat(22));
     expect(viewable.note).toEqual(note);
     expect(viewable.settings).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+
+describe("editorial generation response", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const request = { text: "Count: 12\nRate: 90%", template: "general", language: "en", style: "editorial" } as const;
+  const note = { title: "Report title", titleAccent: "Report", cues: [], summary: "", sections: [{ content: request.text, presentation: "metrics", highlights: [] }] };
+  const meta = { requestId: "e3", model: "test", latencyMs: 1, attempts: 1, warnings: [] };
+  it("preserves valid hints and rejects unsupported data in an API response", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note, meta })));
+    expect((await structureText(request)).note.sections[0].presentation).toBe("metrics");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note: { ...note, sections: [{ ...note.sections[0], content: "Count: 90%\nRate: 12" }] }, meta })));
+    await expect(structureText(request)).rejects.toMatchObject({ detail: { code: "AI_OUTPUT_INVALID" } });
   });
 });

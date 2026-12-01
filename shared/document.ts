@@ -1,3 +1,4 @@
+import { composeSection, isSectionPresentation, validTitleAccent } from "./editorial-composition.ts";
 import { normalizeDoodleSpec, type DoodleSpec } from "./doodle.ts";
 import { validDiagramBlocks } from "./diagram.ts";
 import type { NoteStructure } from "./note.ts";
@@ -44,6 +45,7 @@ export function readDocument(value: unknown): NoteDocument {
       || (n.diagrams !== undefined && !validDiagramBlocks(n.diagrams, n.sections.length))) throw new Error("Invalid draft note");
     note = {
       title: n.title, summary: n.summary,
+      ...(validTitleAccent(n.title, n.titleAccent) ? { titleAccent: n.titleAccent } : {}),
       ...(n.diagrams !== undefined ? { diagrams: n.diagrams } : {}),
       ...(n.date !== undefined ? { date: n.date } : {}),
       ...(n.doodlePrompt !== undefined ? { doodlePrompt: n.doodlePrompt } : {}),
@@ -55,8 +57,10 @@ export function readDocument(value: unknown): NoteDocument {
       }),
       sections: n.sections.map((s: unknown) => {
         if (!record(s) || !text(s.content) || !optionalText(s.heading) || !optionalText(s.highlightInput) || !Array.isArray(s.highlights) || !s.highlights.every(text)) throw new Error("Invalid draft section");
-        return { content: s.content, highlights: s.highlights, ...(s.heading !== undefined ? { heading: s.heading } : {}),
+        const section = { content: s.content, highlights: s.highlights, ...(s.heading !== undefined ? { heading: s.heading } : {}),
           ...(s.highlightInput !== undefined ? { highlightInput: s.highlightInput } : {}) };
+        return isSectionPresentation(s.presentation) && composeSection(section, s.presentation)
+          ? { ...section, presentation: s.presentation } : section;
       }),
     };
   }

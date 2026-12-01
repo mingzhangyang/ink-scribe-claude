@@ -1,5 +1,5 @@
 import { markTextInput } from "../analytics/creation.ts";
-import { DETAILS, LANGUAGES, TEMPLATES, type Detail, type Language } from "../../shared/options.ts";
+import { DETAILS, LANGUAGES, STYLES, TEMPLATES, type Detail, type Language, type NoteStyle } from "../../shared/options.ts";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { charLength } from "../../shared/text.ts";
 import { useT } from "../i18n/index.ts";
@@ -32,6 +32,8 @@ export function InputPanel({ maxChars, importState, onImportFile, onClose, onSub
   const input = useNoteStore((s) => s.input);
   const status = useNoteStore((s) => s.status);
   const setInput = useNoteStore((s) => s.setInput);
+  const layout = useNoteStore((s) => s.settings.layout);
+  const setSettings = useNoteStore((s) => s.setSettings);
   const locale = usePreferences((s) => s.locale);
   const t = useT();
   const length = charLength(input.text);
@@ -160,10 +162,18 @@ export function InputPanel({ maxChars, importState, onImportFile, onClose, onSub
           >
             <span>{t.input.options}</span>
             <span className="options-summary">
-              {t.options.templates[input.template]} · {t.options.languages[input.language]} · {t.options.details[input.detail]}
+              {t.options.styles[layout]} · {t.options.templates[input.template]} · {t.options.languages[input.language]} · {t.options.details[input.detail]}
             </span>
           </button>
           <div id={optionsId} className={`options-fields${optionsOpen ? " is-open" : ""}`}>
+            <label className="field">
+              <span>{t.style.layout}</span>
+              <select aria-label={t.style.layout} value={layout} disabled={loading}
+                onChange={(e) => setSettings({ layout: e.target.value as NoteStyle })}>
+                {STYLES.map((style) => <option key={style} value={style}>{t.options.styles[style]}</option>)}
+              </select>
+            </label>
+            {layout === "editorial" ? <p className="hint">{t.input.editorialHint}</p> : null}
             <fieldset className="field">
               <legend>{t.input.template}</legend>
               <div className="chip-group" role="radiogroup" aria-label={t.input.template}>
@@ -235,7 +245,7 @@ export function InputPanel({ maxChars, importState, onImportFile, onClose, onSub
               aria-keyshortcuts="Meta+Enter Control+Enter"
               onClick={() => submit(() => void generateNote())}
             >
-              <span aria-hidden="true">✒️</span> {t.input.generate}
+              <span aria-hidden="true">✒️</span> {layout === "editorial" ? t.input.generateEditorial : t.input.generate}
             </button>
           )}
         </div>

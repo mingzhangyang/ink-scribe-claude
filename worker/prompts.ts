@@ -20,8 +20,25 @@ const STYLE_GUIDE: Record<NoteStyle, string> = {
   "classic-cornell": "版式为经典康奈尔笔记：cues 优先写成用于复习的提问或关键词（keyword 不超过 24 字），note 简要指向答案。",
   "free-journal": "版式为自由手账：段落可以更短小活泼，每段配一个简短 heading；cues 写 3–5 个标签式短词。",
   minimal: "版式为简约手札：段落精炼，cues 只写 3–4 个最重要的关键词。",
-  editorial: "版式为杂志海报：保留明确的章节标题，线索为独立简短卡片，总结为核心观点；仍输出原有 NoteStructure，不编造数据或步骤。",
+  editorial: "版式为杂志海报：像杂志编辑一样组织标题、导语、章节和不同视觉模块；用下面的编排规则，不能为了填满模板而编造内容。",
 };
+
+const EDITORIAL_GUIDE = [
+  "杂志海报编排（只在 editorial 版式使用）：",
+  "- 仍输出原有 NoteStructure JSON；额外允许 titleAccent（title 中唯一出现的完整子串，不能是整个标题）以及每个 section 的 presentation。标题不添加标记、换行或重复文字。",
+  "- 每段内容只写一次。heading 是章节小标题；content 是唯一正文来源。presentation 只控制排版，不另外写 HTML、CSS、坐标、卡片数组或重复的正文。",
+  "- paragraph：普通正文，保留 highlights；不适合其他模块时选择它。",
+  "- intro：适合开篇核心观点与解释；content 恰好两段，以一个空行隔开，左侧为观点框、右侧为正文。",
+  "- columns / columns-1-2 / columns-2-1：恰好两个完整段落，以一个空行隔开；按篇幅选择等宽或不等宽双栏。",
+  "- card-grid：2–8 行并列要点，每行格式为“标题：正文”；不混入额外段落。",
+  "- steps：只有原文明确描述有序步骤时使用；2–8 行，依次以 1.、2. 等编号，每行格式为“1. 标题：正文”。不把无序清单虚构成流程。",
+  "- comparison：只有原文明确比较两方时使用；恰好两行，每行“对象：说明”。",
+  "- metrics：2–4 个原文中已明确列出的数值，每行必须逐字复制原文独立的“标签：数值（可带单位）”行；标签与数值必须同时匹配，不能计算、换算、补零、推测或翻译这些标签。原文只有散文、没有这样的数值行时用 paragraph。",
+  "- callout：一段无列表、无换行的核心观点；quote：一行原文中的连续逐字摘录（不加原文没有的引号、作者或归属；翻译、改写用 paragraph）。",
+  "- 除 paragraph 外，所有特殊模块的 highlights 必须为 []；卡片、标题与重点框已经提供视觉强调。",
+  "- 按真实内容选择少量有区别的模块；不是每篇文章都需要数字、步骤、对比或引语。不得添加原文没有的事实、统计、结论、引语。",
+  "- cues 可为空数组，避免和正文重复；summary 用简洁的收束观点。正文不因排版而删掉必要的语义或限定条件。",
+].join("\n");
 
 const DETAIL_GUIDE: Record<Detail, { sections: string; chars: number }> = {
   concise: { sections: "2–3", chars: 350 },
@@ -59,7 +76,9 @@ export function buildStructureMessages(options: {
   const detail = DETAIL_GUIDE[options.detail];
   const language = LANGUAGE_RULE[options.language];
   const system = [
-    "你是一名擅长康奈尔笔记法与手账排版的笔记整理助手。你的任务是把用户提供的原文整理成一页结构化的手写笔记。",
+    options.style === "editorial"
+      ? "你是一名知识杂志编辑。把用户的原文整理成准确、层次分明、可编辑的杂志海报内容。"
+      : "你是一名擅长康奈尔笔记法与手账排版的笔记整理助手。你的任务是把用户提供的原文整理成一页结构化的手写笔记。",
     "",
     "硬性规则：",
     "1. 只输出一个 JSON 对象，不要输出 Markdown 代码块、解释或任何额外文字。",
@@ -71,7 +90,7 @@ export function buildStructureMessages(options: {
     `- title：笔记标题，不超过 ${NOTE_LIMITS.title} 字。`,
     "- date：仅当原文明确写出日期时填写，否则省略该字段。",
     `- cues：线索数组，最多 ${NOTE_LIMITS.maxCues} 项，每项 { keyword, note }，keyword 不超过 ${NOTE_LIMITS.cueKeyword} 字，note 不超过 ${NOTE_LIMITS.cueNote} 字。`,
-    `- sections：${detail.sections} 个段落，每项 { heading, content, highlights }。heading 为小标题（可为空字符串）；content 为正文，单段不超过 ${NOTE_LIMITS.content} 字，可用“- ”开头的行表示列表；highlights 为 1–3 个需要用荧光笔标出的重点短语，必须逐字出现在该段 content 中，每个不超过 ${NOTE_LIMITS.highlight} 字。`,
+    `- sections：${detail.sections} 个段落，每项 { heading, content, highlights }。heading 为小标题（可为空字符串）；content 为正文，单段不超过 ${NOTE_LIMITS.content} 字，可用“- ”开头的行表示列表；highlights 为 ${options.style === "editorial" ? "0–3" : "1–3"} 个需要用荧光笔标出的重点短语，必须逐字出现在该段 content 中，每个不超过 ${NOTE_LIMITS.highlight} 字。`,
     `- summary：总结，1–3 句，不超过 ${NOTE_LIMITS.summary} 字。`,
     `- doodlePrompt：一句话描述适合这页笔记的手绘小插图（不超过 ${NOTE_LIMITS.doodlePrompt} 字）。`,
     `- doodleTheme：从以下内置插图主题中选择最贴切的一个：${DOODLE_THEMES.join(", ")}。`,
@@ -80,6 +99,7 @@ export function buildStructureMessages(options: {
     "",
     `模板要求：${TEMPLATE_GUIDE[options.template]}`,
     `版式要求：${STYLE_GUIDE[options.style]}`,
+    ...(options.style === "editorial" ? ["", EDITORIAL_GUIDE] : []),
   ].join("\n");
 
   const user = ["请整理下面 <source> 标签中的原文：", "<source>", options.text, "</source>", language.reminder].join("\n");

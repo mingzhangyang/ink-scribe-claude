@@ -124,6 +124,8 @@ export const zh = {
     detail: "详略",
     cancel: "取消生成",
     generate: "转化为手写笔记",
+    generateEditorial: "生成杂志海报",
+    editorialHint: "AI 根据原文选择双栏、卡片、步骤、对比和观点等模块，不强行补充数字或引语。切换现有笔记的版式不会重新调用 AI。",
     shortcut: (key: string) => `${key} + Enter 生成`,
     tooLong: (max: string) => `文本超出 ${max} 字上限，请删减后再生成，或`,
     truncate: (max: string) => `只保留前 ${max} 字`,
@@ -269,6 +271,7 @@ export const zh = {
   },
 
   content: {
+    editorialPresentationHint: "此段由 AI 编排为专用模块；修改正文或重点词后将恢复普通段落，文字不会丢失。",
     title: "标题",
     date: "日期",
     cues: (count: number, max: number) => `线索（${count}/${max}）`,
