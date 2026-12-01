@@ -52,8 +52,15 @@ export function serializeModuleFields(role: SectionPresentation, fields: ModuleF
       if (fields.items.some(({ title, body }) => !title.trim() || !body.trim()
         || title !== title.trim() || body !== body.trim()
         || /[:：\r\n]/.test(title) || /[\r\n]/.test(body))) return null;
-      return fields.items.map(({ title, body }, i) =>
+      const content = fields.items.map(({ title, body }, i) =>
         (role === "steps" ? String(i + 1) + ". " : "") + title + ": " + body).join("\n");
+      // The shared parser strips list markers. Require the exact fields to
+      // survive serialization, rather than silently changing user labels.
+      const parsed = moduleFieldsFor({ content, highlights: [] }, role);
+      if (parsed.kind !== "items" || parsed.items.length !== fields.items.length
+        || parsed.items.some(({ title, body }, i) => title !== fields.items[i].title
+          || body !== fields.items[i].body)) return null;
+      return content;
     }
   }
 }
