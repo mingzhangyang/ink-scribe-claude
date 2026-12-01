@@ -156,7 +156,7 @@ export function ContentEditor({ selectedId, onSelect }: { selectedId?: string; o
       <div className="button-row content-history"><DiagramHistoryButtons primary /></div>
       <label className="field content-locator">
         <span>{t.content.chooseContent}</span>
-        <select aria-label={t.content.chooseContent} value={selectedId ?? ""} onChange={(e) => onSelect(e.target.value || undefined, true, true)}>
+        <select aria-label={t.content.chooseContent} value={selectedId ?? ""} onChange={(e) => onSelect(e.target.value || undefined, true, false)}>
           <option value="">{t.content.chooseContentHint}</option>
           <option value="title">{t.content.title}</option>
           <option value="date">{t.content.date}</option>

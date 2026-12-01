@@ -324,6 +324,20 @@ await page.getByRole("radio", { name: /经典康奈尔/ }).click();
 await waitForNoteReady(page);
 await page.locator('.note-page [data-content-id="title"]').click();
 const u2TitleInput = contentPanel.locator('[data-content-field="title"] input');
+const settleU2Jump = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+await settleU2Jump();
+check("U2-canvas-focus", "桌面画布点选仍聚焦编辑字段", await u2TitleInput.evaluate(el => el === document.activeElement));
+// Use page.keyboard, not locator.press (which refocuses the locator each time).
+await locateContent.focus();
+await page.keyboard.press("Home");
+for (const value of ["title", "date", "cues"]) {
+  await page.keyboard.press("ArrowDown");
+  await settleU2Jump();
+  check("U2-locator-keyboard-" + value, "键盘连续选择内容且保留定位器焦点",
+    await locateContent.inputValue() === value && await locateContent.evaluate(el => el === document.activeElement));
+}
+await page.locator('.note-page [data-content-id="title"]').click();
+await settleU2Jump();
 const u2OriginalTitle = await u2TitleInput.inputValue();
 await u2TitleInput.fill("U2 history");
 await u2TitleInput.press("End");
