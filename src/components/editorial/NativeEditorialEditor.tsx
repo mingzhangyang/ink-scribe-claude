@@ -59,18 +59,18 @@ function titleRuns(block: Extract<EditorialBlock, { type: "hero" }>, text: strin
     : text ? plain(text) : [{ text: "" }];
 }
 
-function BlockFields({ block, change, zh }: { block: EditorialBlock; change: (block: EditorialBlock) => void; zh: boolean }) {
+function BlockFields({ block, original, change, zh }: { block: EditorialBlock; original: EditorialBlock; change: (block: EditorialBlock) => void; zh: boolean }) {
   const tr = (cn: string, en: string) => zh ? cn : en;
   const field = (label: string, value: string, update: (value: string) => void, long = false) =>
-    <label className="field"><span>{label}</span>{long ? <textarea rows={3} value={value} onChange={e => update(e.target.value)} />
-      : <input value={value} onChange={e => update(e.target.value)} />}</label>;
+    <label className="field"><span>{label}</span>{long ? <textarea aria-label={label} rows={3} value={value} onChange={e => update(e.target.value)} />
+      : <input aria-label={label} value={value} onChange={e => update(e.target.value)} />}</label>;
   switch (block.type) {
-    case "hero": return <>{field(tr("标题", "Title"), block.title.map(run => run.text).join(""), text => change({ ...block, title: titleRuns(block, text) }), true)}</>;
+    case "hero": return <>{field(tr("标题", "Title"), block.title.map(run => run.text).join(""), text => change({ ...block, title: titleRuns(original.type === "hero" ? original : block, text) }), true)}</>;
     case "section-header": return field(tr("标题", "Title"), block.title, title => change({ ...block, title }));
     case "paragraph": return field(tr("正文", "Body"), block.text, text => change({ ...block, text }), true);
     case "callout": return <>{field(tr("标题", "Title"), block.title ?? "", title => change({ ...block, title }))}{field(tr("正文", "Body"), block.text, text => change({ ...block, text }), true)}</>;
     case "quote": return <>{field(tr("引用内容", "Quote"), block.text, text => change({ ...block, text }), true)}{field(tr("出处", "Source"), block.attribution ?? "", attribution => change({ ...block, attribution }))}</>;
-    case "columns": return <label className="field"><span>{tr("双栏比例", "Column ratio")}</span><select value={block.ratio} onChange={e => {
+    case "columns": return <label className="field"><span>{tr("双栏比例", "Column ratio")}</span><select aria-label={tr("双栏比例", "Column ratio")} value={block.ratio} onChange={e => {
       const ratio = e.target.value; if (ratio === "equal" || ratio === "1:2" || ratio === "2:1") change({ ...block, ratio });
     }}><option value="equal">{tr("等宽", "Equal")}</option><option value="1:2">1:2</option><option value="2:1">2:1</option></select></label>;
     case "card-grid": case "steps": case "comparison": {
@@ -143,10 +143,10 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
       <button type="button" className="btn btn-secondary" disabled={!undo} onClick={() => history(false)}>{tr("撤销", "Undo")}</button>
       <button type="button" className="btn btn-secondary" disabled={!redo} onClick={() => history(true)}>{tr("重做", "Redo")}</button>
     </div>
-    <label className="field"><span>{tr("选择模块", "Choose block")}</span><select value={block.id} onChange={e => select(e.target.value)}>
+    <label className="field"><span>{tr("选择模块", "Choose block")}</span><select aria-label={tr("选择模块", "Choose block")} value={block.id} onChange={e => select(e.target.value)}>
       {blocks.map((item, i) => <option key={item.id} value={item.id}>{i + 1}. {name(item)}{item.type !== "columns" && editorialBlockText(item)[0] ? " · " + Array.from(editorialBlockText(item)[0]).slice(0, 24).join("") : ""}</option>)}
     </select></label>
-    <BlockFields block={value} zh={zh} change={next => setDraft({ original: block, value: next })} />
+    <BlockFields block={value} original={block} zh={zh} change={next => setDraft({ original: block, value: next })} />
     {value !== block ? <div className="button-row native-actions"><button type="button" className="btn btn-primary" onClick={() => edit(items => items.map(item => item === block ? value : item))}>{tr("应用修改", "Apply changes")}</button>
       <button type="button" className="btn btn-secondary" onClick={() => { setDraft(null); setMessage(""); }}>{tr("取消", "Cancel")}</button></div> : null}
     {block.type !== "hero" ? <div className="button-row native-actions">
@@ -155,7 +155,7 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
       <button type="button" className="btn btn-secondary" onClick={() => { const copy = copyEditorialBlock(document, block); if (edit(items => [...items.slice(0, index + 1), copy, ...items.slice(index + 1)])) select(copy.id); }}>{tr("复制", "Copy")}</button>
       <button type="button" className="btn btn-secondary" disabled={!!parent && siblings.length === 1} onClick={() => { if (edit(items => items.filter(item => item !== block))) select(siblings[index + 1]?.id ?? siblings[index - 1]?.id ?? parent?.id ?? document.blocks[0].id); }}>{tr("删除", "Delete")}</button>
     </div> : null}
-    <label className="field"><span>{tr("添加模块", "Add block")}</span><select value="" disabled={document.blocks.length >= EDITORIAL_LIMITS.rootBlocks} onChange={e => {
+    <label className="field"><span>{tr("添加模块", "Add block")}</span><select aria-label={tr("添加模块", "Add block")} value="" disabled={document.blocks.length >= EDITORIAL_LIMITS.rootBlocks} onChange={e => {
       const type = editorialInsertTypes.find(item => item === e.target.value);
       if (!type) return;
       const added = newEditorialBlock(document, type);

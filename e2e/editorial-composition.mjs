@@ -118,6 +118,7 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     await page.getByRole("button", { name: "升级为原生海报", exact: true }).click();
     await page.locator(".confirm-sheet").getByRole("button", { name: "升级为原生海报", exact: true }).click();
     const panel = page.locator(".native-editorial-controls.content-editor");
+    await panel.waitFor({ state: "visible" });
     check("E6-B-no-json", "原生内容不再暴露 JSON 或模块树", await page.getByRole("button", { name: "编辑模块 JSON", exact: true }).count() === 0 && await page.locator(".native-tree").count() === 0);
     await panel.getByLabel("添加模块", { exact: true }).selectOption("paragraph");
     const picker = panel.getByLabel("选择模块", { exact: true });
@@ -131,6 +132,8 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     await extra.click();
     check("E6-B-selection", "从画布直接选择模块并打开内容面板", await picker.inputValue() === id && await extra.evaluate(el => el.classList.contains("native-editor-selected")));
     await panel.getByLabel("正文", { exact: true }).fill("原生可视化编辑");
+    await extra.click();
+    check("E6-B-reselect", "再次点选相同模块保留未应用输入", await panel.getByLabel("正文", { exact: true }).inputValue() === "原生可视化编辑");
     await panel.getByRole("button", { name: "应用修改", exact: true }).click();
     await waitForNoteReady(page);
     check("E6-B-field", "内容编辑同步画布", (await extra.innerText()).includes("原生可视化编辑"));
