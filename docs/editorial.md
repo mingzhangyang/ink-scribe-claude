@@ -303,9 +303,9 @@ Only the selected block's main content is editable: title, body, card titles and
 bodies, metric labels/values, quote/source or column ratio. Existing title
 emphasis is retained when its unique phrase survives a title edit. Other authored
 metadata, nested leaves, diagrams and rendering remain intact. Existing cards
-and metrics retain their item counts. Apply saves a validated edit; switching
-blocks or performing a different operation discards unapplied input. Existing
-bounded history supports undo and redo. Add common modules at the end; copy,
+and metrics retain their item counts. Valid changes are saved immediately; edits
+that exceed document limits are rejected. Existing bounded history groups one
+field focus session into one undo step and supports undo and redo. Add common modules at the end; copy,
 delete and move the selected block among immediate siblings. The hero stays first
 and each column retains at least one leaf. Clicking a leaf edits it directly;
 the column group itself exposes only its ratio.

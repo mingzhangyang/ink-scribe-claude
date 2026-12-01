@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { editorialFromNote, isEditorialDocument, type EditorialDocument, type EditorialBlock, EDITORIAL_LIMITS } from "../../../shared/editorial.ts";
 import { nativeEditorialNote, editorialBlockText, locateEditorialBlock, editEditorialSiblings, moveEditorialBlock, newEditorialBlock, copyEditorialBlock, editorialInsertTypes } from "../../../shared/native-editorial.ts";
 import type { NoteStructure } from "../../../shared/note.ts";
@@ -59,32 +59,33 @@ function titleRuns(block: Extract<EditorialBlock, { type: "hero" }>, text: strin
     : text ? plain(text) : [{ text: "" }];
 }
 
-function BlockFields({ block, original, change, zh }: { block: EditorialBlock; original: EditorialBlock; change: (block: EditorialBlock) => void; zh: boolean }) {
+function BlockFields({ block, change, zh }: { block: EditorialBlock; change: (block: EditorialBlock, field: string) => void; zh: boolean }) {
   const tr = (cn: string, en: string) => zh ? cn : en;
-  const field = (label: string, value: string, update: (value: string) => void, long = false) =>
-    <label className="field"><span>{label}</span>{long ? <textarea aria-label={label} rows={3} value={value} onChange={e => update(e.target.value)} />
-      : <input aria-label={label} value={value} onChange={e => update(e.target.value)} />}</label>;
+  const field = (label: string, value: string, update: (value: string) => EditorialBlock, long = false) => {
+    const props = { "aria-label": label, value, onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => change(update(e.target.value), label) };
+    return <label className="field"><span>{label}</span>{long ? <textarea rows={3} {...props} /> : <input {...props} />}</label>;
+  };
   switch (block.type) {
-    case "hero": return <>{field(tr("标题", "Title"), block.title.map(run => run.text).join(""), text => change({ ...block, title: titleRuns(original.type === "hero" ? original : block, text) }), true)}</>;
-    case "section-header": return field(tr("标题", "Title"), block.title, title => change({ ...block, title }));
-    case "paragraph": return field(tr("正文", "Body"), block.text, text => change({ ...block, text }), true);
-    case "callout": return <>{field(tr("标题", "Title"), block.title ?? "", title => change({ ...block, title }))}{field(tr("正文", "Body"), block.text, text => change({ ...block, text }), true)}</>;
-    case "quote": return <>{field(tr("引用内容", "Quote"), block.text, text => change({ ...block, text }), true)}{field(tr("出处", "Source"), block.attribution ?? "", attribution => change({ ...block, attribution }))}</>;
+    case "hero": return <>{field(tr("标题", "Title"), block.title.map(run => run.text).join(""), text => ({ ...block, title: titleRuns(block, text) }), true)}</>;
+    case "section-header": return field(tr("标题", "Title"), block.title, title => ({ ...block, title }));
+    case "paragraph": return field(tr("正文", "Body"), block.text, text => ({ ...block, text }), true);
+    case "callout": return <>{field(tr("标题", "Title"), block.title ?? "", title => ({ ...block, title }))}{field(tr("正文", "Body"), block.text, text => ({ ...block, text }), true)}</>;
+    case "quote": return <>{field(tr("引用内容", "Quote"), block.text, text => ({ ...block, text }), true)}{field(tr("出处", "Source"), block.attribution ?? "", attribution => ({ ...block, attribution }))}</>;
     case "columns": return <label className="field"><span>{tr("双栏比例", "Column ratio")}</span><select aria-label={tr("双栏比例", "Column ratio")} value={block.ratio} onChange={e => {
-      const ratio = e.target.value; if (ratio === "equal" || ratio === "1:2" || ratio === "2:1") change({ ...block, ratio });
+      const ratio = e.target.value; if (ratio === "equal" || ratio === "1:2" || ratio === "2:1") change({ ...block, ratio }, "ratio");
     }}><option value="equal">{tr("等宽", "Equal")}</option><option value="1:2">1:2</option><option value="2:1">2:1</option></select></label>;
     case "card-grid": case "steps": case "comparison": {
-      const update = (i: number, patch: { title?: string; body?: string }) => {
+      const update = (i: number, patch: { title?: string; body?: string }): EditorialBlock => {
         const items = block.items.map((item, j) => j === i ? { ...item, ...patch } : item);
-        change(block.type === "comparison" ? { ...block, items: [items[0], items[1]] } : { ...block, items });
+        return block.type === "comparison" ? { ...block, items: [items[0], items[1]] } : { ...block, items };
       };
-      return <>{block.type === "card-grid" && block.title !== undefined ? field(tr("标题", "Title"), block.title, title => change({ ...block, title })) : null}
+      return <>{block.type === "card-grid" && block.title !== undefined ? field(tr("标题", "Title"), block.title, title => ({ ...block, title })) : null}
         {block.items.map((item, i) => <div className="native-item" key={i}>{field(tr("标题 ", "Title ") + (i + 1), item.title, title => update(i, { title }))}
           {field(tr("正文 ", "Body ") + (i + 1), item.body, body => update(i, { body }), true)}</div>)}</>;
     }
     case "metrics": return <>{block.items.map((item, i) => <div className="native-item" key={i}>
-      {field(tr("名称 ", "Label ") + (i + 1), item.label, label => change({ ...block, items: block.items.map((x, j) => j === i ? { ...x, label } : x) }))}
-      {field(tr("数值 ", "Value ") + (i + 1), item.value, value => change({ ...block, items: block.items.map((x, j) => j === i ? { ...x, value } : x) }))}</div>)}</>;
+      {field(tr("名称 ", "Label ") + (i + 1), item.label, label => ({ ...block, items: block.items.map((x, j) => j === i ? { ...x, label } : x) }))}
+      {field(tr("数值 ", "Value ") + (i + 1), item.value, value => ({ ...block, items: block.items.map((x, j) => j === i ? { ...x, value } : x) }))}</div>)}</>;
     case "diagram": case "divider": return <p className="hint">{tr("保留原有内容，可移动、复制或删除。", "Original content is preserved; move, copy or delete this block.")}</p>;
   }
 }
@@ -97,29 +98,27 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
   const at = locateEditorialBlock(document, selectedId ?? "") ?? locateEditorialBlock(document, document.blocks[0].id)!;
   const { block, siblings, parent } = at;
   const index = siblings.indexOf(block);
-  const [draft, setDraft] = useState<{ original: EditorialBlock; value: EditorialBlock } | null>(null);
   const [message, setMessage] = useState("");
   const settings = useNoteStore(s => s.settings);
   const undo = useNoteStore(s => s.diagramUndo.length), redo = useNoteStore(s => s.diagramRedo.length);
-  const value = draft?.original === block ? draft.value : block;
-  useEffect(() => { setDraft(null); setMessage(""); }, [block]);
+  useEffect(() => { setMessage(""); useNoteStore.getState().endDiagramTransaction(); }, [block.id]);
   useEffect(() => {
     const el = Array.from(window.document.querySelectorAll<HTMLElement>(".workspace .note-page [data-editorial-id]")).find(node => node.dataset.editorialId === block.id);
     el?.classList.add("native-editor-selected");
     return () => el?.classList.remove("native-editor-selected");
   }, [document, block.id]);
-  function commit(next: EditorialDocument) {
+  function commit(next: EditorialDocument, transactionKey?: string) {
     if (next === document || !isEditorialDocument(next)) { setMessage(t.invalid); return false; }
     const state = useNoteStore.getState();
     if (state.note !== note) return false;
-    state.updateDiagram(current => current === note ? nativeEditorialNote(next, current) : current);
-    setDraft(null); setMessage(""); return true;
+    state.updateDiagram(current => current === note ? nativeEditorialNote(next, current) : current, transactionKey);
+    setMessage(""); return true;
   }
   const edit = (change: (items: EditorialBlock[]) => EditorialBlock[]) => commit(editEditorialSiblings(document, block.id, change));
-  const select = (id: string) => { setDraft(null); setMessage(""); onSelect(id); };
+  const select = (id: string) => { useNoteStore.getState().endDiagramTransaction(); setMessage(""); onSelect(id); };
   const name = (item: EditorialBlock) => labels[item.type][zh ? 0 : 1];
   const blocks = document.blocks.flatMap<EditorialBlock>(item => item.type === "columns" ? [item, ...item.columns.flat()] : [item]);
-  const history = (redo: boolean) => { setDraft(null); setMessage(""); const state = useNoteStore.getState(); if (redo) state.redoDiagram(); else state.undoDiagram(); };
+  const history = (redo: boolean) => { setMessage(""); const state = useNoteStore.getState(); if (redo) state.redoDiagram(); else state.undoDiagram(); };
   function exportRequest() {
     const current = useNoteStore.getState();
     if (current.note !== note) return;
@@ -146,9 +145,11 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
     <label className="field"><span>{tr("选择模块", "Choose block")}</span><select aria-label={tr("选择模块", "Choose block")} value={block.id} onChange={e => select(e.target.value)}>
       {blocks.map((item, i) => <option key={item.id} value={item.id}>{i + 1}. {name(item)}{item.type !== "columns" && editorialBlockText(item)[0] ? " · " + Array.from(editorialBlockText(item)[0]).slice(0, 24).join("") : ""}</option>)}
     </select></label>
-    <BlockFields block={value} original={block} zh={zh} change={next => setDraft({ original: block, value: next })} />
-    {value !== block ? <div className="button-row native-actions"><button type="button" className="btn btn-primary" onClick={() => edit(items => items.map(item => item === block ? value : item))}>{tr("应用修改", "Apply changes")}</button>
-      <button type="button" className="btn btn-secondary" onClick={() => { setDraft(null); setMessage(""); }}>{tr("取消", "Cancel")}</button></div> : null}
+    <div className="native-fields" onFocus={() => useNoteStore.getState().endDiagramTransaction()} onBlur={() => useNoteStore.getState().endDiagramTransaction()}>
+      <BlockFields block={block} zh={zh} change={(next, field) => commit(
+        editEditorialSiblings(document, block.id, items => items.map(item => item.id === block.id ? next : item)),
+        "editorial:" + block.id + ":" + field)} />
+    </div>
     {block.type !== "hero" ? <div className="button-row native-actions">
       <button type="button" className="btn btn-secondary" disabled={index === 0 || siblings[index - 1]?.type === "hero"} onClick={() => commit(moveEditorialBlock(document, block.id, -1))}>{tr("上移", "Move up")}</button>
       <button type="button" className="btn btn-secondary" disabled={index === siblings.length - 1} onClick={() => commit(moveEditorialBlock(document, block.id, 1))}>{tr("下移", "Move down")}</button>

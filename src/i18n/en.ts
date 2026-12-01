@@ -553,7 +553,7 @@ export const en: Messages = {
 
   content: {
     nativeEditorial: {
-      heading: "Poster content", description: "Click a block on the poster or choose one below. Apply changes to save; switching blocks discards unapplied edits.",
+      heading: "Poster content", description: "Click a block on the poster or choose one below. Changes save immediately; undo any edit.",
       upgrade: "Upgrade to native poster", upgradeHint: "Convert applied poster modules to an independent document. Native posters use their own editor and cannot switch to handwriting layouts. Save a copy first if needed.",
       upgradeConfirm: "Upgrade to a native poster? Only applied content is converted. You cannot switch this document back to the legacy note editor; unapplied edits are not included.",
       upgradeError: "The document cannot be converted losslessly or has unapplied diagram edits. Resolve them first.",
