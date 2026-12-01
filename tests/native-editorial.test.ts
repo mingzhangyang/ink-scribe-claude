@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { STYLES } from "../shared/options.ts";
+import { LAYOUTS } from "../src/components/note/layouts.tsx";
+import { labelsFor } from "../src/components/note/parts.tsx";
+import { useNoteStore } from "../src/state/store.ts";
 import { isEditorialDocument, type EditorialDocument } from "../shared/editorial.ts";
 import { nativeEditorialNote, editorialText, editorialBlockText, moveEditorialBlock, editEditorialSiblings, locateEditorialBlock, editorialInsertTypes, newEditorialBlock, copyEditorialBlock } from "../shared/native-editorial.ts";
 import { readDocument, type NoteDocument } from "../shared/document.ts";
@@ -84,7 +90,8 @@ describe("E5 native editorial persistence and contract", () => {
   });
   it("reconstructs metadata and rejects corrupt native drafts instead of flattening them", () => {
     expect(readDocument({ ...local, note: { ...local.note, title: "stale" } }).note?.title).toBe("Knowledge poster");
-    expect(readDocument({ ...local, settings: DEFAULT_SETTINGS }).settings.layout).toBe("editorial");
+    expect(readDocument({ ...local, settings: DEFAULT_SETTINGS }).settings.layout).toBe(DEFAULT_SETTINGS.layout);
+    expect(readDocument({ ...local, settings: { ...settings, layout: undefined } }).settings.layout).toBe("editorial");
     expect(() => readDocument({ ...local, note: { ...local.note, editorialDocument: { ...poster, blocks: [] } } })).toThrow("Invalid native editorial draft");
     const reordered = moveEditorialBlock(poster, "paragraph-1", -1);
     expect(reordered.blocks[1].id).toBe("paragraph-1");
@@ -98,7 +105,7 @@ describe("E5 native editorial persistence and contract", () => {
     for (const invalid of [
       { ...request, text: "private source" },
       { ...request, note: local.note },
-      { ...request, appearance: { layout: "minimal" } },
+      { ...request, appearance: { layout: "unknown" } },
       { ...request, document: { ...poster, blocks: [...poster.blocks, poster.blocks[1]] } },
       { ...request, document: { ...poster, blocks: poster.blocks.slice(1) } },
       { ...request, document: { ...poster, blocks: [...poster.blocks, { id: "html", type: "html", html: "<script>" }] } },
@@ -156,5 +163,99 @@ describe("E6-B lightweight native editing", () => {
     expect(locateEditorialBlock(next, "diagram")?.block).toBe(diagram);
     expect(editorialBlockText(copy)).toEqual(editorialBlockText(locateEditorialBlock(original, "columns")!.block));
     expect(editEditorialSiblings(next, "diagram", items => [...items, diagram])).toBe(next);
+  });
+});
+
+
+describe("U4 native layouts are appearance only", () => {
+  const rich: EditorialDocument = {
+    ...poster,
+    blocks: [
+      { id: "hero", type: "hero", title: [{ text: "Native " }, { text: "knowledge", tone: "accent" }],
+        eyebrow: "EDITION", subtitle: "Complete document", date: "2026-12-01" },
+      { id: "heading", type: "section-header", title: "Authored heading", number: "01", eyebrow: "TOPIC" },
+      ...poster.blocks.slice(1),
+      { id: "cards", type: "card-grid", columns: 2, title: "Cards", items: [{ title: "Card title", body: "Card body", eyebrow: "Card eyebrow" }] },
+      { id: "callout", type: "callout", tone: "contrast", title: "Authored conclusion", text: "Keep every authored word." },
+      { id: "diagram", type: "diagram", diagram: { afterSection: 0, template: "number-line", params: { start: 0, end: 2, step: 1 }, caption: "Native diagram" } },
+    ],
+  };
+  it.each(STYLES)("renders the original block tree in %s without fake cues, duplicate bodies, or loss", layout => {
+    expect(isEditorialDocument(rich)).toBe(true);
+    const note = nativeEditorialNote(rich);
+    const before = JSON.stringify(note);
+    const render = () => renderToStaticMarkup(createElement(LAYOUTS[layout], {
+      note, labels: labelsFor(note), seed: 12, naturalness: 0, doodle: null,
+    }));
+    const html = render();
+    expect(html).toBe(render());
+    expect(JSON.stringify(note)).toBe(before);
+    const ids = [...rich.blocks.flatMap(block => block.type === "columns" ? [block.id, ...block.columns.flat().map(child => child.id)] : [block.id])];
+    expect([...html.matchAll(/data-editorial-id="([^"]+)"/g)].map(m => m[1])).toEqual(ids);
+    expect([...html.matchAll(/data-content-id="native:([^"]+)"/g)].map(m => m[1])).toEqual(ids);
+    for (const value of ["Native ", "knowledge", "EDITION", "Complete document", "2026-12-01",
+      "Authored heading", "TOPIC", "Paragraph 6", "Nested detail", "Source excerpt", "Author",
+      "Card title", "Card body", "Card eyebrow", "Authored conclusion", "Keep every authored word.", "Native diagram"])
+      expect(html).toContain(value);
+    expect(html.includes("native-cornell-heading")).toBe(layout.endsWith("cornell"));
+    expect(html.includes("native-journal-grid")).toBe(layout === "free-journal");
+    expect(note.sections).toEqual([]);
+    expect(note.cues).toEqual([]);
+  });
+  it("keeps native history and nested editing across visual layout changes", () => {
+    const initial = nativeEditorialNote(rich);
+    const store = useNoteStore.getState();
+    store.loadShared({ note: initial, settings, stickers: [], doodle: null });
+    const changed = editEditorialSiblings(rich, "quote", items =>
+      items.map(block => block.type === "quote" && block.id === "quote" ? { ...block, text: "Edited excerpt" } : block));
+    expect(changed).not.toBe(rich);
+    store.updateNote(note => nativeEditorialNote(changed, note));
+    store.setSettings({ layout: "classic-cornell" });
+    expect(useNoteStore.getState().diagramUndo).toHaveLength(1);
+    store.undoDiagram();
+    expect(useNoteStore.getState().note).toBe(initial);
+    expect(useNoteStore.getState().settings.layout).toBe("classic-cornell");
+    store.setSettings({ layout: "free-journal" });
+    store.redoDiagram();
+    expect(useNoteStore.getState().note?.editorialDocument).toEqual(changed);
+    expect(useNoteStore.getState().settings.layout).toBe("free-journal");
+    expect(locateEditorialBlock(changed, "quote")?.block).toMatchObject({ text: "Edited excerpt" });
+  });
+  it("does not fabricate a cue lane when the native document has no authored heading", () => {
+    const note = nativeEditorialNote(poster);
+    const html = renderToStaticMarkup(createElement(LAYOUTS["classic-cornell"], {
+      note, labels: labelsFor(note), seed: 12, naturalness: 0, doodle: null,
+    }));
+    expect(html).toContain('data-has-heading="false"');
+    expect(html).not.toContain("native-cornell-heading");
+    expect(html).toContain("Paragraph 6");
+  });
+  it.each(STYLES)("preserves %s through drafts, backup, store and v2 publication", async layout => {
+    const appearance = { ...settings, layout, pageSize: "long" as const };
+    const doc: NoteDocument = { ...local, settings: appearance, note: nativeEditorialNote(rich) };
+    expect(readDocument(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
+    await writeDraft(null, doc, true);
+    expect((await readDraft())?.document).toEqual(doc);
+    const saved = await saveEntry(null, doc);
+    const backup = backupOf([saved]);
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    expect(await importBackup(backup)).toEqual({ added: 1, skipped: 0 });
+    expect((await listEntries()).entries[0].document).toEqual(doc);
+    const publication = { schemaVersion: 2, document: rich, appearance };
+    expect(validateEditorialPublishRequest(publication)).toEqual({ ok: true, value: publication });
+    const snapshot = { document: rich, settings: appearance, stickers: [] };
+    expect(validateEditorialPublishedContent(snapshot)).toEqual({ ok: true, value: snapshot });
+    const store = useNoteStore.getState();
+    store.loadDocument(doc, null);
+    expect(useNoteStore.getState().settings.layout).toBe(layout);
+    expect(useNoteStore.getState().note?.editorialDocument).toEqual(rich);
+    store.loadShared({ note: doc.note!, settings: appearance, stickers: [], doodle: null });
+    expect(useNoteStore.getState().settings.layout).toBe(layout);
+    const current = useNoteStore.getState().note;
+    store.setSettings({ layout: "editorial" });
+    store.setSettings({ layout });
+    expect(useNoteStore.getState().settings.layout).toBe(layout);
+    expect(useNoteStore.getState().note).toBe(current);
+    expect(useNoteStore.getState().diagramUndo).toEqual([]);
   });
 });

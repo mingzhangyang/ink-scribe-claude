@@ -562,10 +562,10 @@ export const en: Messages = {
     clickToEdit: "Click the title, a cue, a section or the summary on the canvas to edit it. Changes can be undone.",
     nativeEditorial: {
       heading: "Poster content", description: "Click a block on the poster or choose one below. Changes save immediately; undo any edit.",
-      upgrade: "Upgrade to native poster", upgradeHint: "Convert applied poster modules to an independent document. Native posters use their own editor and cannot switch to handwriting layouts. Save a copy first if needed.",
+      upgrade: "Upgrade to native poster", upgradeHint: "Convert applied poster modules to an independent document. Keep the module editor and switch freely between visual layouts. Save a copy first if needed.",
       upgradeConfirm: "Upgrade to a native poster? Only applied content is converted. You cannot switch this document back to the legacy note editor; unapplied edits are not included.",
       upgradeError: "The document cannot be converted losslessly or has unapplied diagram edits. Resolve them first.",
-      layoutLocked: "Native posters use the editorial layout. Generate a new note to start again.",
+      layoutCompatible: "Switching layouts changes the visual arrangement only; all native blocks and editing behavior are preserved.",
       invalid: "The edit exceeds content or block limits. The original is unchanged.",
       exportRequest: "Download agent publication JSON", exportHint: "Downloads locally without uploading or publishing. An agent can validate and publish it using the v2 API.",
       invalidRequest: "Publication data failed validation:",

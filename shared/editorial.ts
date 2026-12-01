@@ -6,7 +6,8 @@ import { charLength } from "./text.ts";
 /**
  * E1: independent, versioned editorial content contract. Layout and theme are
  * separate from content. Existing NoteStructure remains the source of truth
- * for notebook drafts and v1 publications until native editorial storage ships.
+ * for notebook drafts and v1 publications; native blocks remain authoritative
+ * for native documents in every visual layout.
  */
 export const EDITORIAL_SCHEMA_VERSION = 1 as const;
 export const EDITORIAL_LIMITS = {

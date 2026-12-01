@@ -233,6 +233,50 @@
 .layout-free-journal .journal-card:has(.notebook-module:is([data-semantic-module="card-grid"], [data-semantic-module="comparison"])) { column-span: all; }
 .layout-free-journal.is-long .journal-card:has(.notebook-module:is([data-semantic-module="card-grid"], [data-semantic-module="comparison"])) { grid-column: 1 / -1; }
 
+/* U4: native documents use the same block DOM and selection IDs everywhere.
+   Only their outer layout changes. Unheaded Cornell content spans the page;
+   authored headers occupy the cue lane without synthesized content. */
+.native-notebook { gap: 0.8em; }
+.native-notebook .editorial-hero { padding: 0 0 0.6em; border-bottom: 1px solid var(--editorial-rule); }
+.native-notebook .editorial-title { font-size: 2.15em; line-height: 1.25; letter-spacing: inherit; }
+.native-notebook .editorial-section-header { font-size: 1.22em; line-height: 1.35; }
+.native-notebook .editorial-eyebrow, .native-notebook .editorial-date { letter-spacing: 0.04em; }
+.native-notebook .editorial-small-heading { overflow-wrap: anywhere; }
+.native-cornell-flow, .native-cornell-body { display: flex; flex-direction: column; min-width: 0; gap: 0.75em; }
+.native-cornell-group { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85em; }
+.native-cornell-group[data-has-heading="true"] { grid-template-columns: minmax(0, 27fr) minmax(0, 73fr); }
+.native-cornell-heading {
+  min-width: 0; padding-right: 0.75em; border-right: 2px dashed var(--editorial-rule);
+}
+.native-cornell-heading .editorial-section-header { border: 0; padding: 0; margin: 0; }
+.layout-classic-cornell .native-cornell-heading { border-right-style: solid; }
+.layout-classic-cornell .native-notebook .editorial-hero { text-align: left; border-bottom-width: 2px; }
+.layout-hybrid-cornell .native-notebook .editorial-hero { text-align: left; }
+.layout-classic-cornell .native-cornell-group + .native-cornell-group { border-top: 1px solid var(--editorial-rule); padding-top: 0.65em; }
+.native-cornell-body .editorial-columns { grid-template-columns: minmax(0, 1fr); }
+.native-cornell-body .editorial-grid:is(.editorial-grid-3, .editorial-grid-4) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.native-journal-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8em; align-items: start;
+}
+.native-journal-item.journal-card { min-width: 0; margin: 0; padding: 0.65em 0.7em; }
+.native-journal-item:is([data-native-card="section-header"], [data-native-card="columns"], [data-native-card="card-grid"],
+  [data-native-card="comparison"], [data-native-card="diagram"], [data-native-card="divider"], [data-native-card="steps"]) {
+  grid-column: 1 / -1;
+}
+.note-page .native-journal-item.journal-card:is([data-native-card="section-header"], [data-native-card="divider"]) {
+  border: 0; padding: 0; background: none; box-shadow: none;
+}
+.layout-free-journal .native-notebook .editorial-hero { text-align: center; }
+.layout-minimal .native-notebook { padding: 0.25em 1.25em; gap: 1em; }
+.layout-minimal .native-notebook .editorial-hero { text-align: left; }
+.layout-minimal .native-notebook :is(.editorial-card, .editorial-metrics, .editorial-callout, .editorial-quote) {
+  box-shadow: none; background: none; border: 0; border-left: 2px solid var(--editorial-rule);
+  border-radius: 0; color: var(--ink); text-align: left;
+}
+.layout-minimal .native-notebook .editorial-metrics { padding-inline: 0.65em; }
+/* Keep authored nested content readable, especially in narrow native cards. */
+.native-notebook .editorial-block, .native-notebook .editorial-card-body { overflow-wrap: anywhere; }
+
 /* Compact schematic thumbnails: the palette, type, rules and card treatments
    come from the artboard's theme registry, not separate image assets. */
 .editorial-theme-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }

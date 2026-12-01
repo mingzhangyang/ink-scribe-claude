@@ -325,7 +325,7 @@ export function toPublished(row: NoteRow, origin: string): PublishedNote | null 
     if (isRecord(stored) && stored.kind === "editorial") {
       const doodle = parseJson(row.doodle_json);
       const native = validateEditorialPublishedContent({ document: stored,
-        settings: isRecord(settings) ? { ...DEFAULT_SETTINGS, ...settings } : settings,
+        settings: isRecord(settings) ? { ...DEFAULT_SETTINGS, layout: "editorial", ...settings } : settings,
         stickers: parseJson(row.stickers_json), ...(row.doodle_json !== null ? { doodleSpec: doodle } : {}),
       });
       return native.ok ? { ...toSummary(row, origin), schemaVersion: 2, ...native.value } : null;

@@ -27,6 +27,14 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     const input = page.locator(".input-panel");
     const toggle = input.locator(".options-toggle");
     if (await input.locator(".options-fields").isHidden()) await toggle.click();
+    await input.getByLabel("版式", { exact: true }).selectOption("minimal");
+    await input.locator(".source-text").fill(source);
+    await input.getByRole("button", { name: "转化为手写笔记", exact: true }).click();
+    await page.locator('[data-semantic-module="metrics"]').waitFor({ timeout: 30000 });
+    await waitForNoteReady(page);
+    check("U4-client-generation", "普通笔记实际生成链路保留语义标注", sent?.style === "minimal" && await page.locator('[data-semantic-module="steps"]').count() === 1);
+    await openInput(page);
+    if (await input.locator(".options-fields").isHidden()) await toggle.click();
     await input.getByLabel("版式", { exact: true }).selectOption("editorial");
     await input.locator(".source-text").fill(source);
     await input.getByRole("button", { name: "生成杂志海报", exact: true }).click();
@@ -230,6 +238,50 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     const native = JSON.parse(await readFile(outputDir + "/editorial-e5.json", "utf8"));
     check("E5-agent-export", "生成兼容的原生 Agent 发布请求", payload.suggestedFilename() === "editorial-publication.json" && native.schemaVersion === 2 &&
       native.document.blocks.some(block => block.id === id && block.text === "原生可视化编辑"));
+
+    // U4: native layouts preserve the canonical tree, nested IDs and edits.
+    const nativeIds = await canvas.locator("[data-editorial-id]").evaluateAll(nodes => nodes.map(node => node.dataset.editorialId));
+    const nativeWords = await canvas.locator(".editorial-document").evaluate(el => el.textContent);
+    for (const [name, layout] of [[/混合康奈尔/, "hybrid-cornell"], [/经典康奈尔/, "classic-cornell"], [/自由手账/, "free-journal"], [/简约手札/, "minimal"]]) {
+      await styleTab.click();
+      await layoutRadio(name).click();
+      await waitForNoteReady(page);
+      const snapshot = await canvas.locator(".editorial-document").evaluate(el => ({
+        layout: el.dataset.nativeLayout, ids: [...el.querySelectorAll("[data-editorial-id]")].map(node => node.dataset.editorialId), text: el.textContent,
+      }));
+      check("U4-native-" + layout, "原生文档切换版式保留全部内容与模块ID", snapshot.layout === layout && JSON.stringify(snapshot.ids) === JSON.stringify(nativeIds) && snapshot.text === nativeWords);
+      await canvas.screenshot({ path: outputDir + "/u4-native-" + layout + ".png" });
+      await extra.click();
+      check("U4-select-" + layout, "跨版式点选仍进入原生编辑器", await picker.inputValue() === id && await extra.evaluate(el => el.classList.contains("content-editor-selected")));
+    }
+    const u4Viewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await styleTab.click();
+    await waitForNoteReady(page);
+    await canvas.screenshot({ path: outputDir + "/u4-native-minimal-mobile.png" });
+    await extra.click();
+    check("U4-native-mobile", "原生简约手札在手机端可点选、内容面板无横向溢出", await picker.inputValue() === id &&
+      await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    if (u4Viewport) await page.setViewportSize(u4Viewport);
+    const [u4Payload] = await Promise.all([
+      page.waitForEvent("download", { timeout: 30000 }),
+      page.getByRole("button", { name: "下载 Agent 发布 JSON", exact: true }).click(),
+    ]);
+    await u4Payload.saveAs(outputDir + "/u4-native.json");
+    const u4Native = JSON.parse(await readFile(outputDir + "/u4-native.json", "utf8"));
+    check("U4-native-agent", "Agent JSON 保留所选版式与同一原生文档", u4Native.appearance.layout === "minimal" && JSON.stringify(u4Native.document) === JSON.stringify(native.document));
+    await page.getByRole("tab", { name: "导出" }).click();
+    const [u4Download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 60000 }),
+      page.getByRole("button", { name: "下载图片", exact: true }).click(),
+    ]);
+    const u4File = outputDir + "/u4-native-export.png";
+    await u4Download.saveAs(u4File);
+    check("U4-native-export", "原生文档在普通版式可导出图片", pngSize(u4File).sig === "PNG");
+    await styleTab.click();
+    await layoutRadio(/杂志海报/).click();
+    await waitForNoteReady(page);
+    check("U4-native-restore", "切回海报恢复完整布局", await canvas.locator(".editorial-document").evaluate(el => el.textContent) === nativeWords && await canvas.locator(".editorial-document > .editorial-block").count() === native.document.blocks.length);
 
     // E6-A: exercise the same authored native tree in every trusted theme.
     await page.getByRole("tab", { name: "样式" }).click();

@@ -14,6 +14,7 @@ import {
 import { DOODLE_THEMES } from "../shared/themes.ts";
 import { ACCENTS, highlightColors, highlightSlot, PAPERS } from "../shared/appearance.ts";
 import { NOTE_LIMITS } from "../shared/note.ts";
+import { STYLES } from "../shared/options.ts";
 import { fetchPublishedNote, structureText } from "../src/api.ts";
 import { FORMULA_TEXT, GREEK_LETTERS, layoutText, missingGlyphs } from "../src/stickers/art/glyphs.ts";
 import { effectiveScale, MAX_CANVAS_DIMENSION } from "../src/export/scale.ts";
@@ -341,11 +342,20 @@ describe("editorial generation response", () => {
   const request = { text: "Count: 12\nRate: 90%", template: "general", language: "en", style: "editorial" } as const;
   const note = { title: "Report title", titleAccent: "Report", cues: [], summary: "", sections: [{ content: request.text, presentation: "metrics", highlights: [] }] };
   const meta = { requestId: "e3", model: "test", latencyMs: 1, attempts: 1, warnings: [] };
-  it("preserves valid hints and rejects unsupported data in an API response", async () => {
+  it.each(STYLES)("preserves valid hints and rejects unsupported data in a %s API response", async style => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note, meta })));
-    expect((await structureText(request)).note.sections[0].presentation).toBe("metrics");
+    const response = await structureText({ ...request, style });
+    expect(response.note.sections[0].presentation).toBe("metrics");
+    expect(response.note.titleAccent).toBe("Report");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note: { ...note, sections: [{ ...note.sections[0], content: "Count: 90%\nRate: 12" }] }, meta })));
-    await expect(structureText(request)).rejects.toMatchObject({ detail: { code: "AI_OUTPUT_INVALID" } });
+    await expect(structureText({ ...request, style })).rejects.toMatchObject({ detail: { code: "AI_OUTPUT_INVALID" } });
+  });
+  it("falls back from an incompatible role without stripping valid shared hints or content", async () => {
+    const columns = { content: "First.\n\nSecond.", presentation: "columns", highlights: [] };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note: { ...note, sections: [...note.sections, columns] }, meta })));
+    const response = await structureText({ ...request, text: request.text + "\nFirst.\n\nSecond.", style: "classic-cornell" });
+    expect(response.note.sections[0].presentation).toBe("metrics");
+    expect(response.note.sections[1]).toEqual({ content: columns.content, highlights: [] });
   });
   it.each([
     { text: "Count: 1<br>2\nRate: 90%", content: "Count: 12\nRate: 90%", presentation: "metrics" },
