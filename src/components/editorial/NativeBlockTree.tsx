@@ -15,7 +15,10 @@ function editable(b: EditorialBlock): Value {
   if (b.type==="hero") v.title=b.title.map(run=>({tone:"ink",...run}));
   if (b.type==="card-grid"||b.type==="steps"||b.type==="comparison") v.items=b.items.map(item=>({eyebrow:"",...item}));
   if (b.type==="metrics") v.items=b.items.map(item=>({detail:"",...item}));
-  if (b.type==="diagram") v.diagram={caption:"",handDrawn:false,jitterPx:0,...b.diagram} as unknown as Value;
+  if (b.type==="diagram") {
+    const d=b.diagram;
+    v.diagram={caption:"",handDrawn:false,...d,...(d.template==="coordinate-plane"?{params:{function:"none",keyPoints:false,...d.params}}:{})} as unknown as Value;
+  }
   return {...optional[b.type],...v};
 }
 function Fields({ value, change, name, zh }: { value: Value; change: (v: Value) => void; name: string; zh: boolean }) {
@@ -23,8 +26,8 @@ function Fields({ value, change, name, zh }: { value: Value; change: (v: Value) 
     {value.map((v,i)=><div key={i}><Fields value={v} name={name+" "+(i+1)} zh={zh} change={next=>change(value.map((x,j)=>j===i?next:x))}/>
       <button type="button" disabled={name==="comparison-items"||(["at","from","to","center"].includes(name))||value.length<=(name==="highlights"?0:1)} onClick={()=>change(value.filter((_,j)=>i!==j))}>{zh?"移除":"Remove"}</button></div>)}
     <button type="button" disabled={name==="comparison-items"||["at","from","to","center"].includes(name)} onClick={()=>change([...value, value.length?structuredClone(value[value.length-1]):""])}>{zh?"添加项目":"Add item"}</button></fieldset>;
-  if (typeof value==="object") return <>{Object.entries(value).filter(([k])=>k!=="id"&&k!=="type"&&v!==undefined).map(([k,v])=><Fields key={k} name={k==="items"&&value.type==="comparison"?"comparison-items":k} value={v} zh={zh} change={next=>change({...value,[k]:next})}/>)}</>;
-  const choices: Record<string, Value[]> = {ratio:["equal","1:2","2:1"],tone:name==="tone"&&["ink","accent"].includes(String(value))?["ink","accent"]:["neutral","accent","contrast"],columns:[2,3,4],quadrants:["all","first"],function:["none","linear","quadratic","sine","cosine","exponential","logarithm"]};
+  if (typeof value==="object") return <>{Object.entries(value).filter(([k,v])=>k!=="id"&&k!=="type"&&v!==undefined).map(([k,v])=><Fields key={k} name={k==="items"&&value.type==="comparison"?"comparison-items":k==="tone"&&("text" in value)&&!("type" in value)?"title-tone":k} value={v} zh={zh} change={next=>change({...value,[k]:next})}/>)}</>;
+  const choices: Record<string, Value[]> = {ratio:["equal","1:2","2:1"],"title-tone":["ink","accent"],tone:["neutral","accent","contrast"],columns:[2,3,4],quadrants:["all","first"],function:["none","linear","quadratic","sine","cosine","exponential","logarithm"]};
   return <label className="field"><span>{name}</span>{choices[name]?<select value={String(value)} onChange={e=>change(typeof value==="number"?Number(e.target.value):e.target.value)}>{choices[name].map(v=><option key={String(v)}>{String(v)}</option>)}</select>:typeof value==="boolean"?<input type="checkbox" checked={value} onChange={e=>change(e.target.checked)}/>:typeof value==="number"?<input type="number" value={value} onChange={e=>change(Number(e.target.value))}/>:<textarea rows={2} value={value} onChange={e=>change(e.target.value)}/>}</label>;
 }
 export function NativeBlockTree({document,commit,disabled}:{document:EditorialDocument;commit:(doc:EditorialDocument)=>void;disabled:boolean}) {
@@ -36,8 +39,14 @@ export function NativeBlockTree({document,commit,disabled}:{document:EditorialDo
   const [fieldDraft,setFieldDraft]=useState<{id:string;original:EditorialBlock;value:Value}|null>(null);
   const undo=useNoteStore(s=>s.diagramUndo.length), redo=useNoteStore(s=>s.diagramRedo.length);
   useEffect(()=>{const handler=(e:Event)=>{setSelected((e as CustomEvent<string>).detail);setFolded([]);setFieldDraft(null);};window.addEventListener("native-editorial-select",handler);return()=>window.removeEventListener("native-editorial-select",handler);},[]);
+  useEffect(()=>{
+    const elements=Array.from(window.document.querySelectorAll<HTMLElement>("[data-editorial-id]"));
+    const el=elements.find(e=>e.dataset.editorialId===selected);
+    if (!disabled) el?.classList.add("native-editor-selected");
+    return ()=>el?.classList.remove("native-editor-selected");
+  },[selected,document,disabled]);
   function apply(next:EditorialDocument){setError(next===document);if(next!==document){commit(next);setFieldDraft(null);}}
-  function select(id:string){setSelected(id);setFieldDraft(null);const el=Array.from(window.document.querySelectorAll<HTMLElement>("[data-editorial-id]")).find(e=>e.dataset.editorialId===id);el?.scrollIntoView({block:"nearest"});}
+  function select(id:string){setSelected(id);setFolded(old=>old.filter(x=>x!==id));setFieldDraft(null);const el=Array.from(window.document.querySelectorAll<HTMLElement>("[data-editorial-id]")).find(e=>e.dataset.editorialId===id);el?.scrollIntoView({block:"nearest"});}
   function renderList(blocks:EditorialBlock[],location:Location){
     return <div className="native-tree-list">{blocks.map((b,i)=><div key={b.id} className="native-tree-node">
       <div className="native-tree-row" draggable={!disabled&&b.type!=="hero"} onDragStart={e=>{e.stopPropagation();setDrag(b.id);e.dataTransfer.setData("text/plain",b.id);}} onDragEnd={()=>setDrag(null)} onDragOver={e=>{if(drag&&blocks.some(x=>x.id===drag))e.preventDefault();}} onDrop={e=>{e.preventDefault();e.stopPropagation();if(drag&&!disabled)apply(reorder(document,location,drag,b.id));setDrag(null);}}>

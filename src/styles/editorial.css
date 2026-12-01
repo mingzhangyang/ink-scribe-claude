@@ -246,3 +246,7 @@
 .native-tree-fields { display:grid; gap:8px; padding:8px 0; }
 .native-tree-fields textarea { width:100%; }
 .native-tree-node section { margin-top:8px; padding-left:8px; }
+
+/* Selection is editor-only; use a non-layout-changing outline. */
+.native-editor-selected { outline: 2px dashed #5689c7; outline-offset: 2px; }
+@media (max-width: 600px) { .native-tree-row button,.native-tree button { min-height:44px; } }
