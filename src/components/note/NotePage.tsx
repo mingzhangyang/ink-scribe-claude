@@ -5,7 +5,7 @@ import type { DiagramBlock } from "../../../shared/diagram.ts";
 import type { NoteStructure } from "../../../shared/note.ts";
 import { TEMPLATE_DEFAULT_THEME } from "../../../shared/themes.ts";
 import { ACCENTS, byId, highlightColors, PAGE_SIZES, PAGE_WIDTH } from "../../config/appearance.ts";
-import { editorialThemeVariables, resolveCanvasAppearance } from "../../../shared/editorial-theme.ts";
+import { resolveCanvasAppearance } from "../../../shared/editorial-theme.ts";
 import { builtinDoodle } from "../../doodles/library.ts";
 import type { Settings } from "../../state/store.ts";
 import { StickerLayer } from "../../stickers/StickerLayer.tsx";
@@ -93,7 +93,7 @@ export const NotePage = forwardRef<HTMLDivElement, Props>(function NotePage(
     width: PAGE_WIDTH,
     height: height ?? undefined,
     minHeight,
-    ...(canvas.editorialTheme ? editorialThemeVariables(canvas.editorialTheme) : {}),
+    ...canvas.variables,
     "--paper": canvas.background,
     "--paper-line": canvas.paperLine,
     "--ink": canvas.ink,
@@ -118,7 +118,10 @@ export const NotePage = forwardRef<HTMLDivElement, Props>(function NotePage(
       data-render-status={fit.status}
       data-diagrams-unapplied={pendingDiagramBlocks?.length ? "true" : undefined}
       data-page-size={settings.pageSize}
-      data-editorial-theme={canvas.editorialTheme}
+      data-editorial-theme={settings.layout === "editorial" ? canvas.editorialTheme : undefined}
+      data-canvas-theme={canvas.editorialTheme}
+      data-preset-paper={canvas.usePresetPaper ? "true" : undefined}
+      data-typography={canvas.typography}
       data-render-expanded={fit.expanded}
       className={`note-page paper-${canvas.paperId} layout-${settings.layout}${height ? "" : " is-long"}`}
       style={style}
@@ -127,7 +130,7 @@ export const NotePage = forwardRef<HTMLDivElement, Props>(function NotePage(
       }}
     >
       <PendingDiagramContext.Provider value={pendingDiagramBlocks ?? []}>
-        <Layout note={note} labels={labels} seed={settings.seed} naturalness={settings.naturalness} doodle={doodle} />
+        <Layout note={note} labels={labels} seed={settings.seed} naturalness={canvas.typography === "handwriting" ? settings.naturalness : 0} decorationNaturalness={settings.naturalness} doodle={doodle} />
       </PendingDiagramContext.Provider>
       <StickerLayer
         stickers={stickers}

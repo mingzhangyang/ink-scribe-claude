@@ -243,11 +243,17 @@ describe("strict agent publication contract", () => {
   });
 
   it("validates all appearance settings strictly including overflow and unsupported legacy AI mode", () => {
-    for (const appearance of [{ fontSize: 29 }, { naturalness: Infinity }, { seed: Number.MAX_SAFE_INTEGER + 1 }, { doodleMode: "ai" }, { overflow: "truncate" }]) {
+    for (const appearance of [
+      { fontSize: 29 }, { naturalness: Infinity }, { seed: Number.MAX_SAFE_INTEGER + 1 }, { doodleMode: "ai" }, { overflow: "truncate" },
+      { canvasTheme: "unknown" }, { typography: "unknown" }, { customPaperInk: "yes" },
+    ]) {
       expect(validatePublishRequest({ ...request(), appearance }).ok).toBe(false);
     }
     expect(validatePublishRequest({ ...request(), appearance: { overflow: "error", fontSize: 12 } }).ok).toBe(true);
-    expect(Object.keys(PUBLISH_COMPONENT_SCHEMAS.Appearance.properties!).sort()).toEqual(Object.keys(DEFAULT_SETTINGS).sort());
+    expect(validatePublishRequest({ ...request(), appearance: { canvasTheme: "classic", typography: "mixed", customPaperInk: true } }).ok).toBe(true);
+    // U1 preferences are valid optional fields, intentionally absent from legacy defaults.
+    expect(Object.keys(PUBLISH_COMPONENT_SCHEMAS.Appearance.properties!).sort()).toEqual(
+      [...Object.keys(DEFAULT_SETTINGS), "canvasTheme", "customPaperInk", "typography"].sort());
   });
 
   it("validates published snapshots without requiring original text or mutating content", () => {

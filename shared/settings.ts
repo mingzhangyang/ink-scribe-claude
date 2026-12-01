@@ -1,5 +1,5 @@
 import { isOneOf, STYLES, type NoteStyle } from "./options.ts";
-import { DEFAULT_EDITORIAL_THEME, EDITORIAL_THEMES, type EditorialThemeId } from "./editorial-theme.ts";
+import { CANVAS_THEMES, DEFAULT_EDITORIAL_THEME, EDITORIAL_THEMES, TYPOGRAPHY_MODES, type CanvasThemeId, type EditorialThemeId, type TypographyMode } from "./editorial-theme.ts";
 import { DOODLE_THEMES, type DoodleTheme } from "./themes.ts";
 import {
   ACCENTS,
@@ -22,6 +22,10 @@ export const OVERFLOW_POLICIES = ["expand", "error"] as const;
 export type Settings = {
   layout: NoteStyle;
   editorialTheme: EditorialThemeId;
+  /** Optional U1 fields: missing values preserve old work exactly. */
+  canvasTheme?: CanvasThemeId;
+  typography?: TypographyMode;
+  customPaperInk?: boolean;
   paper: PaperId;
   zhFont: ZhFontId;
   enFont: EnFontId;
@@ -82,6 +86,9 @@ export function sanitizeSettings(raw: unknown): Settings {
   return {
     layout: pick(STYLES, r.layout, d.layout),
     editorialTheme: pick(EDITORIAL_THEMES, r.editorialTheme, d.editorialTheme),
+    ...(isOneOf(CANVAS_THEMES, r.canvasTheme) ? { canvasTheme: r.canvasTheme } : {}),
+    ...(isOneOf(TYPOGRAPHY_MODES, r.typography) ? { typography: r.typography } : {}),
+    ...(typeof r.customPaperInk === "boolean" ? { customPaperInk: r.customPaperInk } : {}),
     paper: pick(ids(PAPERS), r.paper, d.paper),
     zhFont: pick(ids(ZH_FONTS), r.zhFont, d.zhFont),
     enFont: pick(ids(EN_FONTS), r.enFont, d.enFont),

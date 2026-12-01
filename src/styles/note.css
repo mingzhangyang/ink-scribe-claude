@@ -881,3 +881,52 @@
   color: #fff;
   cursor: pointer;
 }
+
+/* U1 — shared visual roles without changing the five layout geometries.
+   Preset paper is intentionally untextured; a paper override uses the existing
+   paper classes (including the preview/export texture path). */
+.note-page[data-preset-paper="true"] { background-image: none; }
+.note-page:not(.layout-editorial) .note-title {
+  font-family: var(--canvas-display, var(--hand-font));
+  font-weight: var(--canvas-title-weight, 400);
+}
+.note-page:not(.layout-editorial) .section-heading {
+  font-family: var(--canvas-display, var(--hand-font));
+  font-weight: var(--canvas-section-weight, 400);
+}
+.note-page[data-canvas-theme]:not(.layout-editorial) {
+  --doodle-accent: var(--editorial-accent);
+  --ink-muted: var(--editorial-muted);
+}
+.note-page[data-canvas-theme]:not([data-canvas-theme="custom"]):not(.layout-editorial) {
+  --ink-faint: var(--editorial-rule);
+}
+.note-page[data-canvas-theme]:not(.layout-editorial) .summary-sticky {
+  background: var(--editorial-warm);
+}
+.note-page[data-canvas-theme]:not(.layout-editorial) .journal-card {
+  background: var(--editorial-surface);
+  border-color: var(--editorial-rule);
+  border-top: var(--editorial-card-top);
+  border-radius: var(--editorial-card-radius);
+  box-shadow: var(--editorial-card-shadow);
+}
+.note-page[data-canvas-theme]:not(.layout-editorial) .journal-card-1,
+.note-page[data-canvas-theme]:not(.layout-editorial) .journal-card-3 { background: var(--editorial-cool); }
+.note-page[data-canvas-theme]:not(.layout-editorial) .journal-card-2 { background: var(--editorial-warm); }
+.note-page[data-canvas-theme]:not(.layout-editorial) .cue-chips .cue-chip { background: var(--editorial-warm); }
+.note-page[data-canvas-theme]:not(.layout-editorial) .cue-chips .cue-chip-1 { background: var(--editorial-cool); }
+.note-page[data-canvas-theme]:not(.layout-editorial) .cue-keyword {
+  background: linear-gradient(transparent 60%, color-mix(in srgb, var(--accent) var(--editorial-highlight-strength) , transparent) 60%);
+}
+.note-page[data-canvas-theme]:not(.layout-editorial) .cue-list-question .cue-keyword { background: none; }
+.note-page[data-canvas-theme]:not(.layout-editorial) mark.hl {
+  background-image: linear-gradient(100deg, transparent 0.12em,
+    color-mix(in srgb, var(--hl, var(--accent)) var(--editorial-highlight-strength), transparent) 0.22em,
+    color-mix(in srgb, var(--hl, var(--accent)) var(--editorial-highlight-strength), transparent) calc(100% - 0.25em),
+    transparent calc(100% - 0.08em));
+}
+.note-page[data-canvas-theme].layout-classic-cornell .note-main {
+  border-left-color: var(--editorial-accent);
+}
+.note-page[data-canvas-theme].layout-minimal .minimal-summary { border-left-color: var(--editorial-accent); }

@@ -67,6 +67,21 @@ describe("E5 native editorial persistence and contract", () => {
     const snapshot = { document: poster, settings: themed.settings, stickers: [] };
     expect(validateEditorialPublishedContent(snapshot)).toEqual({ ok: true, value: snapshot });
   });
+  it("round-trips shared appearance preferences in native drafts, backup and v2 publication", async () => {
+    const themed: NoteDocument = { ...local, settings: { ...settings, canvasTheme: "technology", typography: "mixed", customPaperInk: true } };
+    expect(readDocument(JSON.parse(JSON.stringify(themed)))).toEqual(themed);
+    await writeDraft(null, themed, true);
+    expect((await readDraft())?.document).toEqual(themed);
+    const saved = await saveEntry(null, themed);
+    const backup = backupOf([saved]);
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    expect(await importBackup(backup)).toEqual({ added: 1, skipped: 0 });
+    expect((await listEntries()).entries[0].document).toEqual(themed);
+    const publication = { ...request, appearance: { layout: "editorial", canvasTheme: "technology", typography: "mixed", customPaperInk: true } };
+    expect(validateEditorialPublishRequest(publication)).toEqual({ ok: true, value: publication });
+    const snapshot = { document: poster, settings: themed.settings, stickers: [] };
+    expect(validateEditorialPublishedContent(snapshot)).toEqual({ ok: true, value: snapshot });
+  });
   it("reconstructs metadata and rejects corrupt native drafts instead of flattening them", () => {
     expect(readDocument({ ...local, note: { ...local.note, title: "stale" } }).note?.title).toBe("Knowledge poster");
     expect(readDocument({ ...local, settings: DEFAULT_SETTINGS }).settings.layout).toBe("editorial");
