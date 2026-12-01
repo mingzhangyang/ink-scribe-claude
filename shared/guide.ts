@@ -1,4 +1,5 @@
 import { NOTE_LIMITS } from "./note.ts";
+import { V2_BLOCK_TITLE_GUIDANCE } from "./editorial.ts";
 import type { EditorialPublishRequest, PublishRequest } from "./publishing.ts";
 
 /** One source for the interactive guide and its readable, server-rendered HTML. */
@@ -105,6 +106,7 @@ export const GUIDE_CONTENT: Record<GuideLocale, GuideContent> = {
         { title: "按内容选择版式", body: "学习复习：hybrid-cornell / classic-cornell；卡片知识与并列比较：free-journal；清晰阅读与双栏：minimal；专题海报与复杂层级：editorial。原生 v2 任何版式均保留全部模块；窄区域会适配排列，不强造线索或总结。" },
         { title: "主题、字体与纸墨独立选择", body: "canvasTheme 可用 original、classic、modern、academic、oriental、technology、knowledge、custom。typography 可用 auto（版式推荐）、handwriting、print、mixed（手写标题 + 印刷正文）。主题推荐：学术用 academic，科技用 technology，知识卡片用 knowledge，文化用 oriental，长文用 modern 或 classic。用 customPaperInk: true 覆盖预设纸墨，并明确 paper、ink；custom/original 的纸墨行为参见 OpenAPI。标注色 accent 独立于主题色；不要同时堆叠过多装饰。" },
         { title: "语义模块服务于内容", body: "v1 所有版式支持 paragraph、steps、metrics、callout、quote；free-journal 再支持 card-grid、comparison，minimal 再支持 columns、columns-1-2、columns-2-1；editorial 还支持 intro。不兼容的有效标注保留正文、按普通段落显示。特殊模块 highlights 必须为空；steps 使用连续编号的标题：正文行，metrics 使用原文标签：数值行，quote 为原文单行摘录。双栏需两个完整段落，中间空行。不要为了排版虚构数字、引语、流程或比较；不适合就用 paragraph。v2 用 blocks 显式表达内容，不使用 v1 presentation。" },
+        { title: "v2：模块标题与层级", body: V2_BLOCK_TITLE_GUIDANCE.zh },
         { title: "v1：直接提交可排版的文字", body: `标题不超过 ${NOTE_LIMITS.title} 字，最多 ${NOTE_LIMITS.maxSections} 个段落、每段 ${NOTE_LIMITS.content} 字。使用已去除首尾空白的纯文本，重点短语必须出现在所属段落实际显示的文字中，不包含列表标记。重叠时前面的重点词优先，每个短语都须至少有一次不与前项重叠的匹配。完整约束以 OpenAPI 为准，无效或超限内容会被拒绝，不会静默截断。` },
         { title: "预检不等于排版完成", body: "validation.layout: not_checked 表示服务端没有测量字体与页面。appearance.overflow 默认 expand，固定页面放不下时展开为长图；设为 error 时仍溢出会阻止导出。需要固定尺寸效果时，打开查看页确认排版。" },
         { title: "重试保留同一份请求", body: "请求处理中可能返回 409 和 Retry-After；保留原键、原 JSON 字段顺序，从同一网络稍后重试。完成后返回原链接（200），但不再返回 manageToken；修改内容必须使用新键。作品被删除后，原请求重放返回 410，不会重新创建。" },
@@ -197,6 +199,7 @@ export const GUIDE_CONTENT: Record<GuideLocale, GuideContent> = {
         { title: "Choose the layout for the content", body: "Study and recall: hybrid-cornell or classic-cornell; knowledge cards and comparisons: free-journal; clean reading and columns: minimal; feature posters and rich hierarchy: editorial. Native v2 keeps all blocks in every layout and adapts narrow regions without inventing cues or summaries." },
         { title: "Choose theme, typography and paper independently", body: "canvasTheme: original, classic, modern, academic, oriental, technology, knowledge, custom. typography: auto (layout recommendation), handwriting, print, mixed (handwritten headings + print body). Try academic for research, technology for tech, knowledge for cards, oriental for culture, modern or classic for reading. Use customPaperInk: true with paper and ink to override preset paper/ink; see OpenAPI for custom/original behavior. The highlight accent is independent of the theme. Avoid excessive decoration." },
         { title: "Use semantic modules for meaning", body: "All v1 layouts support paragraph, steps, metrics, callout and quote; free-journal adds card-grid and comparison; minimal also adds columns, columns-1-2 and columns-2-1; editorial also supports intro. Valid incompatible hints display the original prose. Specialized roles require empty highlights; steps use consecutively numbered title: body lines, metrics use exact source label: value lines, quotes use a verbatim single line. Columns require two complete paragraphs separated by a blank line. Never invent numbers, quotes, sequences or comparisons for decoration; use paragraph instead. v2 uses explicit blocks, not v1 presentation." },
+        { title: "v2: Block titles and hierarchy", body: V2_BLOCK_TITLE_GUIDANCE.en },
         { title: "v1: Submit text ready for layout", body: `Titles can be up to ${NOTE_LIMITS.title} characters, with at most ${NOTE_LIMITS.maxSections} sections and ${NOTE_LIMITS.content} characters per section. Use trimmed plain text. Highlights must occur in the corresponding section's visible text without list markers. Earlier highlights take precedence on overlaps, so each phrase needs at least one non-overlapping occurrence. Read OpenAPI for every constraint. Invalid or excessive content is rejected, never silently truncated.` },
         { title: "Validation is not a layout measurement", body: "validation.layout: not_checked means the server has not measured fonts or page geometry. appearance.overflow defaults to expand, which changes an overflowing fixed page to a long page. error blocks image export if the fixed page still overflows. Open the view page when a specific page size matters." },
         { title: "Keep retries identical", body: "A request in progress may return 409 and Retry-After. Keep the original key and JSON field order, then retry later from the same network. Completed requests replay the original link with 200, without the manageToken. Changed content needs a new key. Replaying a deleted publication returns 410 and does not recreate it." },
@@ -276,6 +279,7 @@ export const GUIDE_NATIVE_EXAMPLES = {
     schemaVersion: 2,
     document: { kind: "editorial", schemaVersion: 1, language: "zh", blocks: [
       { id: "hero", type: "hero", title: [{ text: "阅读" }, { text: "方法", tone: "accent" }], subtitle: "从理解到复述" },
+      { id: "heading", type: "section-header", title: "阅读步骤" },
       { id: "steps", type: "steps", items: [
         { title: "提问", body: "先带着问题阅读。" },
         { title: "复述", body: "用自己的话说出重点。" },
@@ -289,6 +293,7 @@ export const GUIDE_NATIVE_EXAMPLES = {
     schemaVersion: 2,
     document: { kind: "editorial", schemaVersion: 1, language: "en", blocks: [
       { id: "hero", type: "hero", title: [{ text: "Reading " }, { text: "practice", tone: "accent" }], subtitle: "From understanding to recall" },
+      { id: "heading", type: "section-header", title: "Reading steps" },
       { id: "steps", type: "steps", items: [
         { title: "Ask", body: "Read with a question in mind." },
         { title: "Recall", body: "Explain the key ideas in your own words." },
