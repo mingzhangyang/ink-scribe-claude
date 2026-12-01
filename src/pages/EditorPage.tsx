@@ -29,6 +29,7 @@ export function EditorPage({ config, headerActions, onToast }: {
   headerActions: HTMLElement | null;
   onToast: (message: string) => void;
 }) {
+  const mainRef = useRef<HTMLElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<TabId>("style");
@@ -88,6 +89,70 @@ export function EditorPage({ config, headerActions, onToast }: {
   }, [tab, currentSelection, selectedId]);
   const [fit, setFit] = useState<NoteFitState | null>(null);
   const [inputOpen, setInputOpen] = useState(false);
+  // Mobile Safari shrinks/pans the visual viewport without resizing 100dvh.
+  // Keep the inline editor inside that viewport, independently of the input sheet.
+  useLayoutEffect(() => {
+    const app = mainRef.current?.parentElement;
+    const visual = window.visualViewport;
+    if (!app || !visual || !panelOpen || inputOpen) return;
+    const mobile = window.matchMedia("(max-width: 900px)");
+    let frame = 0;
+    let lastHeight = 0;
+    function reset() {
+      cancelAnimationFrame(frame);
+      lastHeight = 0;
+      app!.removeAttribute("data-editor-keyboard");
+      app!.style.removeProperty("--editor-visible-height");
+      app!.style.removeProperty("--editor-visible-top");
+    }
+    function revealField() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const panel = panelRef.current?.closest<HTMLElement>(".side-panel");
+        const field = document.activeElement;
+        if (!panel || !(field instanceof HTMLElement) || !panel.contains(field)) return;
+        const bounds = panel.getBoundingClientRect();
+        const heading = panel.querySelector(".mobile-panel-heading")?.getBoundingClientRect();
+        const rect = field.getBoundingClientRect();
+        const top = Math.max(bounds.top, heading?.bottom ?? bounds.top) + 8;
+        const bottom = bounds.bottom - 8;
+        // Only scroll the panel; scrollIntoView can pan the entire visual viewport.
+        if (rect.top < top) panel.scrollTop += rect.top - top;
+        else if (rect.bottom > bottom) panel.scrollTop += Math.min(rect.bottom - bottom, rect.top - top);
+      });
+    }
+    function update() {
+      const height = Math.floor(visual!.height);
+      const layoutHeight = Math.max(window.innerHeight, document.documentElement.clientHeight);
+      if (!mobile.matches || Math.abs(visual!.scale - 1) > 0.01 || layoutHeight - height < 80) {
+        reset();
+        return;
+      }
+      app!.style.setProperty("--editor-visible-height", `${height}px`);
+      app!.style.setProperty("--editor-visible-top", `${Math.max(0, visual!.offsetTop)}px`);
+      app!.dataset.editorKeyboard = "";
+      if (height !== lastHeight) {
+        lastHeight = height;
+        revealField();
+      }
+    }
+    function onFocus() {
+      update();
+      if (lastHeight) revealField();
+    }
+    update();
+    visual.addEventListener("resize", update);
+    visual.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    app.addEventListener("focusin", onFocus);
+    return () => {
+      visual.removeEventListener("resize", update);
+      visual.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      app.removeEventListener("focusin", onFocus);
+      reset();
+    };
+  }, [panelOpen, inputOpen]);
   const [pageDrop, setPageDrop] = useState(false);
   const { importState, importFile } = useFileImport();
   const hasNote = useNoteStore((s) => s.note !== null);
@@ -144,6 +209,7 @@ export function EditorPage({ config, headerActions, onToast }: {
 
   return (
     <main
+      ref={mainRef}
       className={`app-main${panelOpen ? " mobile-panel-open" : ""}`}
       onClick={(event) => {
         if (inputOpen || !(event.target instanceof Element) || event.target.closest(".sticker, .sticker-selection, [data-export-ignore='true']")) return;
@@ -197,7 +263,7 @@ export function EditorPage({ config, headerActions, onToast }: {
         </div>
       </aside>
       <div className="mobile-editor-toolbar" role="group" aria-label={t.editor.panelLabel}>
-        <button type="button" aria-haspopup="dialog" onClick={openInput}>
+        <button id="mobile-compose" type="button" aria-haspopup="dialog" onClick={openInput}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L20 8l-4-4Z M13 7l4 4" /></svg>
           <span>{t.input.open}</span>
         </button>

@@ -1917,8 +1917,27 @@ html:has(.sheet[open]) {
   .app-header .input-trigger { display: none; }
 
   .app-main .workspace { min-height: 0; overflow: auto; }
-  .app-main .canvas { flex: 1 0 120px; }
-  .app-main .viewport { padding: 16px; }
+  .app-main .canvas { flex: 1 0 160px; }
+  /* Scroll past the floating zoom/share controls at both ends of the artwork. */
+  .app-main .viewport { padding: 48px 16px 80px; }
+
+  /* During inline keyboard editing, give the fields more room and keep a live
+     preview. Temporarily hide canvas chrome and restore it on keyboard close. */
+  .app[data-editor-keyboard] {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--editor-visible-top);
+    height: var(--editor-visible-height);
+  }
+  .app[data-editor-keyboard] .app-header { display: none; }
+  .app[data-editor-keyboard] .app-main.mobile-panel-open {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 58%) auto;
+  }
+  .app[data-editor-keyboard] .app-main .canvas { flex: 1 0 0; }
+  .app[data-editor-keyboard] .app-main .viewport { padding: 8px 16px; }
+  .app[data-editor-keyboard] :is(.workspace-status, .zoom-controls, .share-anchor, .fit-notice-anchor) { display: none; }
+  /* Avoid iOS auto-zoom on text-entry controls in the inline panel. */
+  .app-main .side-panel :is(input:not([type]), input[type="text"], input[type="number"], input[type="search"], input[type="url"], input[type="email"], input[type="password"], textarea, select) { font-size: 16px; }
   .app-main .side-panel { display: none; }
   .app-main.mobile-panel-open .side-panel {
     display: flex;

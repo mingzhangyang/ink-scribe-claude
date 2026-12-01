@@ -36,28 +36,32 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
   const t = useT();
 
   const viewportRef = useRef<HTMLDivElement>(null);
-  const [viewport, setViewport] = useState({ width: PAGE_WIDTH, height: 1200, scrollbar: 0, scrollbarBottom: 0 });
+  const [viewport, setViewport] = useState({ width: PAGE_WIDTH - 32, height: 1200 - 32, scrollbar: 0, scrollbarBottom: 0 });
   const [zoom, setZoom] = useState<number | null>(null);
   const [pageHeight, setPageHeight] = useState(1188);
   const fixedHeight = pageHeightFor(fit?.settings ?? settings);
   // 固定尺寸的页面完整显示在视口内；长图只按宽度适配
   const fitScale = Math.max(
     0.1,
-    Math.min(1, (viewport.width - 32) / PAGE_WIDTH, fixedHeight ? (viewport.height - 32) / fixedHeight : Infinity),
+    Math.min(1, viewport.width / PAGE_WIDTH, fixedHeight ? viewport.height / fixedHeight : Infinity),
   );
   const scale = zoom ?? fitScale;
 
   useLayoutEffect(() => {
     const element = viewportRef.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => setViewport({
-      width: element.clientWidth,
-      height: element.clientHeight,
+    const observer = new ResizeObserver(() => {
+      // clientWidth/Height include padding; the fit must use the real artwork area.
+      const style = getComputedStyle(element);
+      setViewport({
+      width: Math.max(0, element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+      height: Math.max(0, element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)),
       // 浮在画布右上角的缩放控件要避开竖向滚动条
       scrollbar: element.offsetWidth - element.clientWidth - element.clientLeft * 2,
       // 浮在画布底部的适配提示要避开放大后出现的横向滚动条
       scrollbarBottom: element.offsetHeight - element.clientHeight - element.clientTop * 2,
-    }));
+      });
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
