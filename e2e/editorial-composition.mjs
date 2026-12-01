@@ -133,6 +133,22 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     await payload.saveAs(outputDir + "/editorial-e5.json");
     check("E5-agent-export", "生成原生 Agent 发布请求", payload.suggestedFilename() === "editorial-publication.json");
 
+    // E6-B: edit native content without JSON and verify history.
+    const tree = page.locator(".native-tree");
+    const extra = tree.getByRole("button", { name: "paragraph · e5-extra", exact: true });
+    await extra.click();
+    await tree.locator(".native-tree-fields").getByLabel("text", { exact: true }).fill("原生可视化编辑");
+    await tree.getByRole("button", { name: "应用字段", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E6-B-field", "原生字段编辑同步画布", (await canvas.locator('[data-editorial-id="e5-extra"]').innerText()).includes("原生可视化编辑"));
+    await tree.getByRole("button", { name: "撤销", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E6-B-undo", "撤销恢复原生正文", (await canvas.locator('[data-editorial-id="e5-extra"]').innerText()).includes("原生扩展模块"));
+    await tree.getByRole("button", { name: "重做", exact: true }).click();
+    await waitForNoteReady(page);
+    check("E6-B-redo", "重做恢复编辑", (await canvas.locator('[data-editorial-id="e5-extra"]').innerText()).includes("原生可视化编辑"));
+    await canvas.locator('[data-editorial-id="e5-extra"]').click();
+    check("E6-B-selection", "画布选择同步模块树", await extra.getAttribute("aria-pressed") === "true");
     // E6-A: exercise the same authored native tree in every trusted theme.
     await page.getByRole("tab", { name: "样式" }).click();
     const originalText = await canvas.locator(".editorial-document").innerText();
