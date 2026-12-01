@@ -14,7 +14,7 @@ import {
 import { DOODLE_THEMES } from "../shared/themes.ts";
 import { ACCENTS, highlightColors, highlightSlot, PAPERS } from "../shared/appearance.ts";
 import { NOTE_LIMITS } from "../shared/note.ts";
-import { fetchPublishedNote } from "../src/api.ts";
+import { fetchPublishedNote, structureText } from "../src/api.ts";
 import { FORMULA_TEXT, GREEK_LETTERS, layoutText, missingGlyphs } from "../src/stickers/art/glyphs.ts";
 import { effectiveScale, MAX_CANVAS_DIMENSION } from "../src/export/scale.ts";
 import { builtinDoodle } from "../src/doodles/library.ts";
@@ -332,5 +332,38 @@ describe("fetchPublishedNote", () => {
     const viewable = await fetchPublishedNote("A".repeat(22));
     expect(viewable.note).toEqual(note);
     expect(viewable.settings).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+
+describe("editorial generation response", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const request = { text: "Count: 12\nRate: 90%", template: "general", language: "en", style: "editorial" } as const;
+  const note = { title: "Report title", titleAccent: "Report", cues: [], summary: "", sections: [{ content: request.text, presentation: "metrics", highlights: [] }] };
+  const meta = { requestId: "e3", model: "test", latencyMs: 1, attempts: 1, warnings: [] };
+  it("preserves valid hints and rejects unsupported data in an API response", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note, meta })));
+    expect((await structureText(request)).note.sections[0].presentation).toBe("metrics");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note: { ...note, sections: [{ ...note.sections[0], content: "Count: 90%\nRate: 12" }] }, meta })));
+    await expect(structureText(request)).rejects.toMatchObject({ detail: { code: "AI_OUTPUT_INVALID" } });
+  });
+  it.each([
+    { text: "Count: 1<br>2\nRate: 90%", content: "Count: 12\nRate: 90%", presentation: "metrics" },
+    { text: "Count: 1<sup>2</sup>\nRate: 90%", content: "Count: 12\nRate: 90%", presentation: "metrics" },
+    { text: "Count: 1**2**\nRate: 90%", content: "Count: 12\nRate: 90%", presentation: "metrics" },
+    { text: "Keep the<br> source.", content: "Keep the source.", presentation: "quote" },
+    ...["\u2028", "\u2029", "\u0085", "\v", "\f"].flatMap((separator) => [
+      { text: `Count: 1${separator}2\nRate: 90%`, content: "Count: 12\nRate: 90%", presentation: "metrics" },
+      { text: `Keep the${separator} source.`, content: "Keep the source.", presentation: "quote" },
+    ]),
+  ])("rejects editorial evidence synthesized across markup or line breaks: $text", async ({ text, content, presentation }) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note: { ...note, sections: [{ content, presentation, highlights: [] }] }, meta })));
+    await expect(structureText({ ...request, text })).rejects.toMatchObject({ detail: { code: "AI_OUTPUT_INVALID" } });
+  });
+  it.each(["\n", "\r\n", "\r", "\u2028", "\u2029", "\u0085", "\v", "\f"])("accepts complete formatted metric fields and quotations with separator %j", async (separator) => {
+    const text = ["**Count:** **12**", "Rate: <strong>90%</strong>", "<em>Keep the source.</em>"].join(separator);
+    const sections = [...note.sections, { content: "Keep the source.", presentation: "quote", highlights: [] }];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ note: { ...note, sections }, meta })));
+    expect((await structureText({ ...request, text })).note.sections).toEqual(sections);
   });
 });

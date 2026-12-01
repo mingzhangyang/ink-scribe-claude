@@ -9,6 +9,7 @@ import type {
 } from "../shared/api.ts";
 import { normalizeDoodleSpec, type DoodleSpec } from "../shared/doodle.ts";
 import { normalizeNoteStructure, type NoteStructure } from "../shared/note.ts";
+import { EDITORIAL_ANNOTATION_WARNING, editorialSourceIssues, stripEditorialAnnotations } from "../shared/editorial-composition.ts";
 import { validatePublishedContent } from "../shared/publishing.ts";
 import { sanitizeSettings, type Settings } from "../shared/settings.ts";
 import { normalizeStickers, type StickerItem } from "../shared/stickers.ts";
@@ -81,7 +82,14 @@ export async function structureText(request: StructureRequest, signal?: AbortSig
   if (!checked.ok || !response?.meta) {
     throw new ApiRequestError({ code: "AI_OUTPUT_INVALID", message: "服务返回的笔记结构无效，请重试。", requestId: response?.meta?.requestId });
   }
-  return { note: checked.value, meta: response.meta };
+  if (request.style === "editorial") {
+    if (checked.warnings.some((warning) => warning.startsWith(EDITORIAL_ANNOTATION_WARNING))
+      || editorialSourceIssues(checked.value, request.text).length) {
+      throw new ApiRequestError({ code: "AI_OUTPUT_INVALID", message: "服务返回的杂志编排无效，请重试。", requestId: response.meta.requestId });
+    }
+    return { note: checked.value, meta: response.meta };
+  }
+  return { note: stripEditorialAnnotations(checked.value), meta: response.meta };
 }
 
 export async function generateDoodle(concept: string, signal?: AbortSignal): Promise<DoodleResponse> {

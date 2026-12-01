@@ -403,6 +403,8 @@ export const en: Messages = {
     detail: "Detail",
     cancel: "Cancel",
     generate: "Turn into a handwritten note",
+    generateEditorial: "Generate editorial poster",
+    editorialHint: "AI chooses columns, cards, steps, comparisons and callouts from the source. It does not invent numbers or quotations. Changing an existing note’s layout does not call AI again.",
     shortcut: (key) => `${key} + Enter to generate`,
     tooLong: (max) => `The text is over the ${max}-character limit. Shorten it before generating, or`,
     truncate: (max) => `keep only the first ${max} characters`,
@@ -549,6 +551,7 @@ export const en: Messages = {
   },
 
   content: {
+    editorialPresentationHint: "AI composed this section as a specialized block. Editing its body or highlights restores a plain paragraph without losing text.",
     title: "Title",
     date: "Date",
     cues: (count, max) => `Cues (${count}/${max})`,

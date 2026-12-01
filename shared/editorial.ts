@@ -1,3 +1,4 @@
+import { composeSection, validTitleAccent } from "./editorial-composition.ts";
 import { DIAGRAM_LIMITS, validDiagramBlocks, type DiagramBlock } from "./diagram.ts";
 import { NOTE_LABELS, NOTE_LIMITS, noteLanguage, type NoteStructure } from "./note.ts";
 import { charLength } from "./text.ts";
@@ -162,6 +163,43 @@ export function isEditorialDocument(value: unknown): value is EditorialDocument 
   });
 }
 
+/** Translate a valid layout annotation into native editorial blocks. The
+ * source section is unchanged; invalid/unfinished edits use a paragraph. */
+function sectionBlock(section: NoteStructure["sections"][number], index: number): EditorialLeaf | ColumnsBlock {
+  const id = "legacy-paragraph-" + index;
+  const paragraph: ParagraphBlock = { id, type: "paragraph", text: section.content, highlights: [...section.highlights] };
+  const composition = composeSection(section, section.presentation);
+  if (!composition) return paragraph;
+  switch (composition.type) {
+    case "paragraph": return paragraph;
+    case "columns":
+    case "intro":
+      return { id, type: "columns", ratio: composition.ratio, columns: [
+        [composition.type === "intro"
+          ? { id: id + "-left", type: "callout", tone: "accent", text: composition.parts[0] }
+          : { id: id + "-left", type: "paragraph", text: composition.parts[0] }],
+        [{ id: id + "-right", type: "paragraph", text: composition.parts[1] }],
+      ] };
+    case "card-grid": return { id, type: "card-grid", columns: composition.items.length === 2 ? 2 : composition.items.length === 3 ? 3 : 4, items: composition.items };
+    case "steps": return { id, type: "steps", items: composition.items };
+    case "metrics": return { id, type: "metrics", items: composition.items };
+    case "comparison": return { id, type: "comparison", items: [composition.items[0], composition.items[1]] };
+    case "callout": return { id, type: "callout", text: composition.text, tone: "neutral" };
+    case "quote": return { id, type: "quote", text: composition.text };
+  }
+}
+
+function heroTitle(note: NoteStructure): TitleRun[] {
+  if (!validTitleAccent(note.title, note.titleAccent)) return [{ text: note.title }];
+  const at = note.title.indexOf(note.titleAccent);
+  const runs: TitleRun[] = [];
+  if (at) runs.push({ text: note.title.slice(0, at) });
+  runs.push({ text: note.titleAccent, tone: "accent" });
+  const after = note.title.slice(at + note.titleAccent.length);
+  if (after) runs.push({ text: after });
+  return runs;
+}
+
 /**
  * Lossless, deterministic view projection of existing notebook content.
  * Never infers data, steps or comparisons from arbitrary text. Preserve the
@@ -172,7 +210,7 @@ export function editorialFromNote(note: NoteStructure): EditorialDocument {
   const language = noteLanguage(note);
   const labels = NOTE_LABELS[language];
   const blocks: EditorialBlock[] = [{
-    id: "legacy-hero", type: "hero", title: [{ text: note.title }],
+    id: "legacy-hero", type: "hero", title: heroTitle(note),
     ...(note.date ? { date: note.date } : {}),
   }];
   if (note.cues.length) {
@@ -187,10 +225,7 @@ export function editorialFromNote(note: NoteStructure): EditorialDocument {
       id: "legacy-heading-" + index, type: "section-header", title: section.heading,
       number: String(++number).padStart(2, "0"),
     });
-    blocks.push({
-      id: "legacy-paragraph-" + index, type: "paragraph",
-      text: section.content, highlights: [...section.highlights],
-    });
+    blocks.push(sectionBlock(section, index));
     note.diagrams?.forEach((diagram, diagramIndex) => {
       if (diagram.afterSection === index) blocks.push({
         id: "legacy-diagram-" + diagramIndex, type: "diagram", diagram,

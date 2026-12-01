@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { NoteCue, NoteSection, NoteStructure } from "../../shared/note.ts";
 import { NOTE_LIMITS } from "../../shared/note.ts";
+import { validTitleAccent } from "../../shared/editorial-composition.ts";
 import { DIAGRAM_LIMITS, DIAGRAM_TEMPLATES, type DiagramBlock, type DiagramTemplate } from "../../shared/diagram.ts";
 import { insertDiagram, removeSection, reorderSection } from "../diagrams/editor.ts";
 import { DiagramSectionEditor, TemplateGlyph } from "./DiagramSectionEditor.tsx";
@@ -106,10 +107,21 @@ export function ContentEditor() {
   } | null>(null);
   if (!note) return null;
 
-  const patch = (p: Partial<NoteStructure>) => updateNote((n) => ({ ...n, ...p }));
+  const patch = (p: Partial<NoteStructure>) => updateNote((n) => {
+    const next = { ...n, ...p };
+    if (!validTitleAccent(next.title, next.titleAccent)) delete next.titleAccent;
+    return next;
+  });
   const patchCue = (i: number, p: Partial<NoteCue>) => patch({ cues: note.cues.map((c, j) => (j === i ? { ...c, ...p } : c)) });
   const patchSection = (i: number, p: Partial<NoteSection>) =>
-    patch({ sections: note.sections.map((s, j) => (j === i ? { ...s, ...p } : s)) });
+    patch({ sections: note.sections.map((s, j) => {
+      if (j !== i) return s;
+      const next = { ...s, ...p };
+      // The user owns the words. Never keep a source-checked visual claim
+      // attached to edited text, or discard edits to satisfy a layout.
+      if (p.content !== undefined || p.highlights !== undefined) delete next.presentation;
+      return next;
+    }) });
   const moveSection = (i: number, delta: number) => updateNote((current) => reorderSection(current, i, delta));
 
   return (
@@ -210,6 +222,7 @@ export function ContentEditor() {
                 <button type="button" className="btn btn-link"
                   onClick={() => setPendingSectionRemoval(null)}>{t.content.cancelRemoveSection}</button>
               </div> : null}
+              {section.presentation && section.presentation !== "paragraph" ? <p className="hint">{t.content.editorialPresentationHint}</p> : null}
               <textarea
                 value={section.content}
                 rows={4}

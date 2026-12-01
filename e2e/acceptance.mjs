@@ -10,6 +10,7 @@ import { strToU8, zipSync } from "fflate";
 import fs from "node:fs";
 import { verifyFontRetry } from "./font-retry.mjs";
 import { verifyExportDrift } from "./export-drift.mjs";
+import { verifyEditorialComposition } from "./editorial-composition.mjs";
 import { closeInput, fillSource, openInput } from "./input.mjs";
 import { addDecorSticker, paletteTile } from "./stickers.mjs";
 
@@ -637,6 +638,9 @@ const stored = await page.evaluate(() => localStorage.getItem("ink-scribe:v1") ?
 check("P1", "本地只保存外观偏好，不保存原文与笔记", !stored.includes("Spaced") && !stored.includes("很长的段落") && stored.includes("settings"), `${stored.length} chars`);
 check("Z1", "主流程无未处理的脚本错误", page.errors.length === 0, page.errors.join("; "));
 await context.close();
+
+// ---------- E3. 智能杂志编排 ----------
+await verifyEditorialComposition({ newPage, check, url: URL, outputDir: SP, openInput, waitForNoteReady, pngSize });
 
 // ---------- K. 不支持剪贴板 ----------
 {

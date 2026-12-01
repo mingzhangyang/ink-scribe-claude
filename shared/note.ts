@@ -1,4 +1,5 @@
 import { parseContentLines, splitHighlights } from "./content.ts";
+import { composeSection, EDITORIAL_ANNOTATION_WARNING, isSectionPresentation, SECTION_PRESENTATIONS, validTitleAccent, type SectionPresentation } from "./editorial-composition.ts";
 import { normalizeDoodleSpec, type DoodleSpec, type NormalizeResult } from "./doodle.ts";
 import { validDiagramBlocks, type DiagramBlock } from "./diagram.ts";
 import { cleanText, detectLanguage } from "./text.ts";
@@ -13,12 +14,16 @@ export type NoteSection = {
   heading?: string;
   content: string;
   highlights: string[];
+  /** Optional E3 layout annotation; ordinary notebook layouts ignore it. */
+  presentation?: SectionPresentation;
   /** Editor-only raw field, preserved by local drafts; publishing normalization ignores it. */
   highlightInput?: string;
 };
 
 export type NoteStructure = {
   title: string;
+  /** Exact, unique substring of title used for editorial accent color. */
+  titleAccent?: string;
   date?: string;
   cues: NoteCue[];
   sections: NoteSection[];
@@ -121,7 +126,12 @@ function normalizeSection(item: unknown, warnings: string[]): NoteSection | unde
   const heading = cleanText(item.heading ?? item.title, NOTE_LIMITS.heading);
   const { highlights, dropped } = matchHighlights(item.highlights, content);
   if (dropped > 0) warnings.push(`丢弃了 ${dropped} 个无法在正文中标出的重点词`);
-  return heading ? { heading, content, highlights } : { content, highlights };
+  const section: NoteSection = heading ? { heading, content, highlights } : { content, highlights };
+  if (item.presentation !== undefined) {
+    if (isSectionPresentation(item.presentation) && composeSection(section, item.presentation)) section.presentation = item.presentation;
+    else warnings.push(EDITORIAL_ANNOTATION_WARNING + ": invalid section presentation");
+  }
+  return section;
 }
 
 /**
@@ -161,6 +171,11 @@ export function normalizeNoteStructure(input: unknown): NormalizeResult<NoteStru
     sections: sections.slice(0, NOTE_LIMITS.maxSections),
     summary,
   };
+
+  if (input.titleAccent !== undefined) {
+    if (validTitleAccent(note.title, input.titleAccent)) note.titleAccent = input.titleAccent;
+    else warnings.push(EDITORIAL_ANNOTATION_WARNING + ": invalid title accent");
+  }
 
   if (input.diagrams !== undefined) {
     if (validDiagramBlocks(input.diagrams, note.sections.length)) note.diagrams = input.diagrams;
@@ -227,4 +242,23 @@ export const NOTE_JSON_SCHEMA = {
     doodleTheme: { type: "string", enum: [...DOODLE_THEMES] },
   },
   required: ["title", "cues", "sections", "summary", "doodlePrompt", "doodleTheme"],
+} as const;
+
+/** Same canonical note fields, with additive editorial hints only in editorial generation. */
+export const EDITORIAL_NOTE_JSON_SCHEMA = {
+  ...NOTE_JSON_SCHEMA,
+  properties: {
+    ...NOTE_JSON_SCHEMA.properties,
+    titleAccent: { type: "string", description: "Optional exact unique substring of title, not the whole title" },
+    sections: {
+      ...NOTE_JSON_SCHEMA.properties.sections,
+      items: {
+        ...NOTE_JSON_SCHEMA.properties.sections.items,
+        properties: {
+          ...NOTE_JSON_SCHEMA.properties.sections.items.properties,
+          presentation: { type: "string", enum: [...SECTION_PRESENTATIONS] },
+        },
+      },
+    },
+  },
 } as const;

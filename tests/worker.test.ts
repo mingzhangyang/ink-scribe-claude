@@ -72,6 +72,94 @@ describe("POST /api/structure", () => {
     expect(inputs.messages[1].content).toContain(SECRET_TEXT);
   });
 
+  it("uses an editorial-only schema and returns grounded annotations in one model call", async () => {
+    const text = "参与者：12\n完成率：90%\n以原文为依据。";
+    const editorial = {
+      ...goodNote, title: "知识海报", titleAccent: "海报", cues: [],
+      sections: [
+        { content: "参与者：12\n完成率：90%", highlights: [], presentation: "metrics" },
+        { content: "以原文为依据。", highlights: [], presentation: "quote" },
+      ],
+    };
+    const env = makeEnv(async () => ({ response: editorial }));
+    const result = await call(post("/api/structure", { text, style: "editorial" }), env);
+    expect(result.response.status).toBe(200);
+    expect(result.body.note.titleAccent).toBe("海报");
+    expect(result.body.note.sections.map((section: { presentation?: string }) => section.presentation)).toEqual(["metrics", "quote"]);
+    const calls = (env.AI.run as unknown as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1].response_format.json_schema.properties).toHaveProperty("titleAccent");
+    expect(calls[0][1].messages[0].content).toContain("metrics");
+    expect(calls[0][1].messages[1].content).toContain(text);
+  });
+
+  it("repairs unsupported metric pairs and rejects persistent unsupported quotation/metric output", async () => {
+    const text = "参与者：12\n完成率：90%\n原文句子。";
+    const wrong = { ...goodNote, sections: [{ content: "参与者：90%\n完成率：12", highlights: [], presentation: "metrics" }] };
+    const right = { ...goodNote, sections: [{ content: "参与者：12\n完成率：90%", highlights: [], presentation: "metrics" }] };
+    let attempts = 0;
+    const repaired = makeEnv(async () => ({ response: attempts++ === 0 ? wrong : right }));
+    const success = await call(post("/api/structure", { text, style: "editorial" }), repaired);
+    expect(success.response.status).toBe(200);
+    expect(success.body.meta.attempts).toBe(2);
+    expect(success.body.note.sections[0].content).toBe(right.sections[0].content);
+    const unsupported = [
+      wrong,
+      { ...goodNote, sections: [{ content: "并非原文引语。", highlights: [], presentation: "quote" }] },
+      { ...goodNote, sections: [{ content: "普通段落", highlights: [], presentation: "metrics" }] },
+    ];
+    for (const output of unsupported) {
+      resetMemoryRateLimit();
+      const env = makeEnv(async () => ({ response: output }));
+      const result = await call(post("/api/structure", { text, style: "editorial" }), env);
+      expect(result.response.status).toBe(502);
+      expect(result.body.error.code).toBe("AI_OUTPUT_INVALID");
+      expect((env.AI.run as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
+    }
+  });
+
+  it.each([
+    { text: "参与者：1<br>2\n完成率：90%", content: "参与者：12\n完成率：90%", presentation: "metrics" },
+    { text: "参与者：1<sup>2</sup>\n完成率：90%", content: "参与者：12\n完成率：90%", presentation: "metrics" },
+    { text: "参与者：1**2**\n完成率：90%", content: "参与者：12\n完成率：90%", presentation: "metrics" },
+    { text: "以原文<br>为依据。", content: "以原文为依据。", presentation: "quote" },
+    ...["\u2028", "\u2029", "\u0085", "\v", "\f"].flatMap((separator) => [
+      { text: `参与者：1${separator}2\n完成率：90%`, content: "参与者：12\n完成率：90%", presentation: "metrics" },
+      { text: `以原文${separator}为依据。`, content: "以原文为依据。", presentation: "quote" },
+    ]),
+  ])("rejects editorial evidence synthesized across markup or line breaks: $text", async ({ text, content, presentation }) => {
+    const output = { ...goodNote, sections: [{ content, presentation, highlights: [] }] };
+    const env = makeEnv(async () => ({ response: output }));
+    const result = await call(post("/api/structure", { text, style: "editorial" }), env);
+    expect(result.response.status).toBe(502);
+    expect(result.body.error.code).toBe("AI_OUTPUT_INVALID");
+    expect((env.AI.run as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
+  });
+
+  it.each(["\n", "\r\n", "\r", "\u2028", "\u2029", "\u0085", "\v", "\f"])("accepts complete formatted metric fields and quotations with separator %j", async (separator) => {
+    const text = ["**参与者：** **12**", "完成率：<strong>90%</strong>", "<em>以原文为依据。</em>"].join(separator);
+    const sections = [
+      { content: "参与者：12\n完成率：90%", highlights: [], presentation: "metrics" },
+      { content: "以原文为依据。", highlights: [], presentation: "quote" },
+    ];
+    const env = makeEnv(async () => ({ response: { ...goodNote, sections } }));
+    const result = await call(post("/api/structure", { text, style: "editorial" }), env);
+    expect(result.response.status).toBe(200);
+    expect(result.body.note.sections).toEqual(sections);
+    expect(result.body.meta.attempts).toBe(1);
+  });
+
+  it("does not enable editorial hints for ordinary notebook requests", async () => {
+    const output = { ...goodNote, titleAccent: "标题", sections: [{ content: "原文段落", highlights: [], presentation: "callout" }] };
+    const env = makeEnv(async () => ({ response: output }));
+    const result = await call(post("/api/structure", { text: SECRET_TEXT, style: "minimal" }), env);
+    expect(result.response.status).toBe(200);
+    expect(result.body.note.titleAccent).toBeUndefined();
+    expect(result.body.note.sections[0].presentation).toBeUndefined();
+    const calls = (env.AI.run as unknown as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls[0][1].response_format.json_schema.properties).not.toHaveProperty("titleAccent");
+  });
+
   it("passes the user's text to the model without stripping code or markup", async () => {
     const env = makeEnv(async () => ({ response: goodNote }));
     const text = "请比较 Promise<string> 和 Promise<number>，以及 **粗体** 与 __init__ 的写法。";
