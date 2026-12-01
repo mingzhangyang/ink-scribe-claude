@@ -1,5 +1,7 @@
 import type { JSX } from "react";
 import type { NoteStyle } from "../../../shared/options.ts";
+import { editorialFromNote } from "../../../shared/editorial.ts";
+import { EditorialDocumentView } from "../editorial/EditorialDocumentView.tsx";
 import { highlightOffsets } from "../../lib/segments.ts";
 import { blockJitter } from "./HandText.tsx";
 import {
@@ -15,7 +17,7 @@ import {
 } from "./parts.tsx";
 
 /**
- * 四种版式共用同一份 NoteStructure。编辑器、分享页与导出使用相同的 data-fit 区域，
+ * 笔记版式共用同一份 NoteStructure。编辑器、分享页与导出使用相同的 data-fit 区域，
  * 先测量真实字体下的布局，再按策略适配字号、扩展长图或阻止裁切的导出。
  */
 
@@ -156,9 +158,16 @@ function Minimal({ note, labels, seed, naturalness, doodle }: LayoutProps) {
   );
 }
 
+/** E1: opt-in projection; native editorial editing/storage is deferred. */
+function Editorial({ note, seed, naturalness, doodle }: LayoutProps) {
+  return <EditorialDocumentView document={editorialFromNote(note)} seed={seed}
+    footer={<DoodleSlot doodle={doodle} seed={seed} naturalness={naturalness} />} />;
+}
+
 export const LAYOUTS: Record<NoteStyle, (props: LayoutProps) => JSX.Element> = {
   "hybrid-cornell": HybridCornell,
   "classic-cornell": ClassicCornell,
   "free-journal": FreeJournal,
   minimal: Minimal,
+  editorial: Editorial,
 };

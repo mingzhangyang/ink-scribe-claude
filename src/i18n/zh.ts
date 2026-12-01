@@ -87,6 +87,7 @@ export const zh = {
       "classic-cornell": "标准三分区，适合复习自测",
       "free-journal": "卡片拼贴，活泼随性",
       minimal: "单栏留白，安静克制",
+      editorial: "章节 · 知识卡片 · 观点框",
     } satisfies Record<NoteStyle, string>,
     papers: labelsOf(PAPERS) as Record<PaperId, string>,
     inks: labelsOf(INKS) as Record<InkId, string>,

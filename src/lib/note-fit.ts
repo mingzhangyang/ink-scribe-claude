@@ -91,7 +91,7 @@ function hasOrphanedTitleLine(title: HTMLElement, text: HTMLElement, baseSize: n
 const SINGLE_LINE_TITLE_ATTRIBUTE = "data-single-line";
 
 export function fitNoteTitle(page: HTMLElement): void {
-  const title = page.querySelector<HTMLElement>(".note-title");
+  const title = page.querySelector<HTMLElement>(".note-title:not(.editorial-title)");
   if (!title) return;
   // Re-measure from authored typography for every page-fit candidate.
   title.style.removeProperty("font-size");
