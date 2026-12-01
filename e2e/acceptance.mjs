@@ -221,25 +221,47 @@ function inspectNoteLayout(el, expected = []) {
       Math.abs(item.height / item.width - (item.pageSize === "a4" ? 1188 / 840 : 1)) < 0.01), JSON.stringify(initial));
 }
 
-// An interrupted optional chunk must not take the canvas or other tools down.
+// An interrupted optional chunk must not take the canvas or other tools down,
+// or silently discard live work when local autosave is disabled.
 {
   const { page, context } = await newPage();
   await page.route("**/assets/ContentEditor-*.js", route => route.abort());
   await page.goto(URL, { waitUntil: "networkidle" });
   await waitForNoteReady(page);
+  const sampleTitle = await page.locator(".note-title").innerText();
+  await page.getByRole("button", { name: "删除草稿并停止保存", exact: true }).click();
+  await confirmInPage(page, "删除草稿");
+  await page.locator('[data-draft-status="disabled"]').waitFor();
+  const source = "未保存的创作笔记\n这是仅保存在当前页面的作品。";
+  await fillSource(page, source);
+  await openInput(page);
+  await page.getByRole("button", { name: "不使用 AI，按段落快速排版", exact: true }).click();
+  await page.locator(".input-sheet").waitFor({ state: "hidden" });
+  await waitForNoteReady(page);
   const title = await page.locator(".note-title").innerText();
   await page.getByRole("tab", { name: "内容", exact: true }).click();
   const failure = page.getByRole("alert").filter({ hasText: "加载失败" });
   await failure.waitFor({ state: "visible" });
+  await failure.getByRole("button", { name: "刷新", exact: true }).click();
+  const warning = await confirmInPage(page, "取消");
+  const kept = warning.includes("未保存") && title !== sampleTitle &&
+    await page.locator(".note-title").innerText() === title &&
+    await page.locator(".source-text").inputValue() === source &&
+    await page.locator('[data-draft-status="disabled"]').isVisible() &&
+    await failure.isVisible();
+  check("Q4-deferred-cancel", "不留存模式下取消刷新保留已生成作品和原文", kept);
   await page.getByRole("tab", { name: "导出", exact: true }).click();
   const intact = await page.locator(".note-title").innerText() === title &&
     await page.getByRole("button", { name: "下载图片", exact: true }).isVisible();
   await page.getByRole("tab", { name: "内容", exact: true }).click();
   await page.unroute("**/assets/ContentEditor-*.js");
-  await Promise.all([page.waitForEvent("load"), failure.getByRole("button", { name: "刷新", exact: true }).click()]);
+  await failure.getByRole("button", { name: "刷新", exact: true }).click();
+  const confirmation = page.locator(".confirm-sheet");
+  await confirmation.waitFor({ state: "visible" });
+  await Promise.all([page.waitForEvent("load"), confirmation.getByRole("button", { name: "刷新", exact: true }).click()]);
   await page.getByRole("tab", { name: "内容", exact: true }).click();
   const recovered = await page.locator('.content-editor [data-content-field="title"] input').waitFor({ timeout: 15_000 }).then(() => true, () => false);
-  check("Q4-deferred-recovery", "面板加载失败时保留画布和导出入口，恢复网络后可刷新重试", intact && recovered);
+  check("Q4-deferred-recovery", "面板加载失败时保留画布和导出入口，确认刷新后恢复", intact && recovered);
   await context.close();
 }
 
