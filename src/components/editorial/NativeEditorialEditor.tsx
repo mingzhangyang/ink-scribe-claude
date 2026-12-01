@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { editorialFromNote, isEditorialDocument, type EditorialDocument } from "../../../shared/editorial.ts";
 import { nativeEditorialNote, moveEditorialBlock } from "../../../shared/native-editorial.ts";
 import type { NoteStructure } from "../../../shared/note.ts";
@@ -37,6 +37,7 @@ export function UpgradeEditorial({ note }: { note: NoteStructure }) {
 export function NativeEditorialEditor({ note }: { note: NoteStructure }) {
   const t = useT().content.nativeEditorial;
   const document = note.editorialDocument!;
+  const jsonLabelId = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const settings = useNoteStore((s) => s.settings);
@@ -78,7 +79,7 @@ export function NativeEditorialEditor({ note }: { note: NoteStructure }) {
     </div>)}
     {draft === null ? <button type="button" className="btn btn-secondary" onClick={() => { setDraft(JSON.stringify(document, null, 2)); setMessage(""); }}>{t.editJson}</button> :
       <div className="field">
-        <label className="field"><span>{t.jsonLabel}</span><textarea rows={16} spellCheck={false} className="native-json" value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
+        <label className="field"><span id={jsonLabelId}>{t.jsonLabel}</span><textarea aria-labelledby={jsonLabelId} rows={16} spellCheck={false} className="native-json" value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
         <p className="hint">{t.jsonHint}</p>
         <div className="button-row"><button type="button" className="btn btn-primary" onClick={apply}>{t.apply}</button>
           <button type="button" className="btn btn-secondary" onClick={() => { setDraft(null); setMessage(""); }}>{t.cancel}</button></div>
