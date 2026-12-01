@@ -118,7 +118,7 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
   const edit = (change: (items: EditorialBlock[]) => EditorialBlock[]) => commit(editEditorialSiblings(document, block.id, change));
   const select = (id: string) => { setDraft(null); setMessage(""); onSelect(id); };
   const name = (item: EditorialBlock) => labels[item.type][zh ? 0 : 1];
-  const blocks = document.blocks.flatMap(item => item.type === "columns" ? [item, ...item.columns.flat()] : [item]);
+  const blocks = document.blocks.flatMap<EditorialBlock>(item => item.type === "columns" ? [item, ...item.columns.flat()] : [item]);
   const history = (redo: boolean) => { setDraft(null); setMessage(""); const state = useNoteStore.getState(); if (redo) state.redoDiagram(); else state.undoDiagram(); };
   function exportRequest() {
     const current = useNoteStore.getState();
