@@ -7,10 +7,13 @@ export function listAt(doc: EditorialDocument, location: Location): EditorialBlo
 }
 export function editList(doc: EditorialDocument, location: Location, edit: (blocks: EditorialBlock[]) => EditorialBlock[]): EditorialDocument {
   if (location.parent && !doc.blocks.some(b => b.id === location.parent && b.type === "columns")) return doc;
-  const next = !location.parent ? { ...doc, blocks: edit(doc.blocks) } : { ...doc, blocks: doc.blocks.map(b => {
+  const before = listAt(doc, location);
+  const after = edit(before);
+  if (after === before) return doc;
+  const next = !location.parent ? { ...doc, blocks: after } : { ...doc, blocks: doc.blocks.map(b => {
     if (b.id !== location.parent || b.type !== "columns") return b;
     const columns = [...b.columns] as typeof b.columns;
-    columns[location.column ?? 0] = edit(columns[location.column ?? 0]) as EditorialLeaf[];
+    columns[location.column ?? 0] = after as EditorialLeaf[];
     return { ...b, columns };
   }) };
   return isEditorialDocument(next) ? next : doc;
