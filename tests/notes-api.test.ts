@@ -716,6 +716,47 @@ describe("native editorial publication v2", () => {
     const gallery = await call(request("GET", "/api/gallery", { key: null }));
     expect(gallery.body!.items).toContainEqual(expect.objectContaining({ id: created.body!.id, layout: "editorial", title: "Native poster" }));
   });
+  it("rejects invisible highlights at root and nested paths before writing", async () => {
+    const invalid = { ...body, document: { ...document, blocks: [document.blocks[0],
+      { id: "root", type: "paragraph", text: "alpha beta", highlights: ["alpha beta", "beta", "missing", ""] },
+      { id: "columns", type: "columns", ratio: "equal", columns: [
+        [{ id: "left", type: "paragraph", text: "- Alpha\nBeta", highlights: ["alpha", "ALPHA", "- Alpha", "Alpha\nBeta"] }],
+        [{ id: "right", type: "paragraph", text: "gamma", highlights: ["missing"] }],
+      ] },
+    ] } };
+    for (const path of ["/api/v2/notes/validate", "/api/v2/notes"]) {
+      const result = await call(request("POST", path, { body: invalid }));
+      expect(result.response.status).toBe(422);
+      expect(result.body!.error.issues).toEqual(expect.arrayContaining([
+        ...[
+          ["document.blocks[1].highlights[1]", "HIGHLIGHT_SHADOWED"],
+          ["document.blocks[1].highlights[2]", "HIGHLIGHT_NOT_FOUND"],
+          ["document.blocks[1].highlights[3]", "HIGHLIGHT_NOT_FOUND"],
+          ["document.blocks[2].columns[0][0].highlights[1]", "DUPLICATE_HIGHLIGHT"],
+          ["document.blocks[2].columns[0][0].highlights[2]", "HIGHLIGHT_NOT_FOUND"],
+          ["document.blocks[2].columns[0][0].highlights[3]", "HIGHLIGHT_NOT_FOUND"],
+          ["document.blocks[2].columns[1][0].highlights[0]", "HIGHLIGHT_NOT_FOUND"],
+        ].map(([path, code]) => expect.objectContaining({ path, code })),
+      ]));
+    }
+    const rows = await env.DB!.prepare("SELECT COUNT(*) AS n FROM notes").first<{n: number}>();
+    expect(rows!.n).toBe(0);
+  });
+  it("preserves valid highlights when an overlapping phrase has another rendered match", async () => {
+    const valid = { ...body, document: { ...document, blocks: [document.blocks[0],
+      { id: "root", type: "paragraph", text: "alpha beta beta", highlights: ["alpha beta", "beta"] },
+      { id: "columns", type: "columns", ratio: "equal", columns: [
+        [{ id: "left", type: "paragraph", text: "- Alpha", highlights: ["ALPHA"] }],
+        [{ id: "right", type: "paragraph", text: "a+b", highlights: ["a+b"] }],
+      ] },
+    ] } };
+    expect((await call(request("POST", "/api/v2/notes/validate", { body: valid }))).response.status).toBe(200);
+    const created = await call(request("POST", "/api/v2/notes", { body: valid }));
+    expect(created.response.status).toBe(201);
+    expect(created.body!.document).toEqual(valid.document);
+    const read = await call(request("GET", "/api/notes/" + created.body!.id, { key: null }));
+    expect(read.body!.document).toEqual(valid.document);
+  });
   it("rejects invalid payloads without writes and advertises both contracts", async () => {
     const invalid = { ...body, document: { ...document, blocks: [...document.blocks, document.blocks[1]] } };
     expect((await call(request("POST", "/api/v2/notes/validate", { body: invalid }))).response.status).toBe(422);

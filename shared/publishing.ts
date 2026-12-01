@@ -415,7 +415,14 @@ function checkDoodle(doodle: DoodleSpec, path: string, issues: ValidationIssue[]
   });
 }
 
-function checkNote(note: NoteStructure, path: string, issues: ValidationIssue[]): void {
+function checkRenderedHighlights(content: string, highlights: string[], path: string, issues: ValidationIssue[]): void {
+  const lines = parseContentLines(content).flatMap((line) => line.kind === "gap" ? [] : [line.text]);
+  const renderedHighlights = new Set(lines.flatMap((line) => splitHighlights(line, highlights)
+    .flatMap((run) => run.highlight === null ? [] : [run.highlight])));
+  const seen = new Set<string>();
+  highlights.forEach((highlight, highlightIndex) => {
+    const p = `${path}[${highlightIndex}]`;
+    const pattern = new RegExp(highlight.replace(/[.*+?^${}()|[\]\\]/g, "\\function checkNote(note: NoteStructure, path: string, issues: ValidationIssue[]): void {
   if (note.titleAccent !== undefined && !validTitleAccent(note.title, note.titleAccent))
     issue(issues, path + ".titleAccent", "INVALID_EDITORIAL_PRESENTATION", "Use an exact unique substring of title, not the whole title.");
   note.sections.forEach((section, index) => {
@@ -439,6 +446,29 @@ function checkNote(note: NoteStructure, path: string, issues: ValidationIssue[])
         if (!renderedHighlights.has(highlightIndex)) issue(issues, p, "HIGHLIGHT_SHADOWED", "Every matching occurrence overlaps an earlier highlight. Remove or revise this phrase so at least one non-overlapping occurrence remains.");
       }
     });
+  });
+  note.diagrams?.forEach((diagram: DiagramBlock, index) => {
+"), "iu");
+    // Match the renderer's Unicode case folding, without rewriting the submitted phrase.
+    const actual = lines.map((line) => line.match(pattern)?.[0]).find((match) => match !== undefined);
+    if (!actual) issue(issues, p, "HIGHLIGHT_NOT_FOUND", "The phrase must occur within a rendered content line, without a list marker.");
+    else if (seen.has(actual)) issue(issues, p, "DUPLICATE_HIGHLIGHT", "Each highlight must identify a distinct phrase.");
+    else {
+      seen.add(actual);
+      if (!renderedHighlights.has(highlightIndex)) issue(issues, p, "HIGHLIGHT_SHADOWED", "Every matching occurrence overlaps an earlier highlight. Remove or revise this phrase so at least one non-overlapping occurrence remains.");
+    }
+  });
+}
+
+function checkNote(note: NoteStructure, path: string, issues: ValidationIssue[]): void {
+  if (note.titleAccent !== undefined && !validTitleAccent(note.title, note.titleAccent))
+    issue(issues, path + ".titleAccent", "INVALID_EDITORIAL_PRESENTATION", "Use an exact unique substring of title, not the whole title.");
+  note.sections.forEach((section, index) => {
+    if (section.cardColumns !== undefined && (section.presentation !== "card-grid" || !isCardColumns(section.cardColumns)))
+      issue(issues, path + ".sections[" + index + "].cardColumns", "INVALID_EDITORIAL_PRESENTATION", "Use 2, 3 or 4 columns only with card-grid presentation.");
+    if (section.presentation !== undefined && !composeSection(section, section.presentation))
+      issue(issues, path + ".sections[" + index + "].presentation", "INVALID_EDITORIAL_PRESENTATION", "Content must match the selected module format; use paragraph to preserve arbitrary content and inline highlights.");
+    checkRenderedHighlights(section.content, section.highlights, `${path}.sections[${index}].highlights`, issues);
   });
   note.diagrams?.forEach((diagram: DiagramBlock, index) => {
     const p = `${path}.diagrams[${index}]`;
@@ -512,6 +542,15 @@ function checkNativeEditorial(document: EditorialDocument, issues: ValidationIss
     return;
   }
   if (!editorialTitle(document).trim()) issue(issues, "document.blocks[0].title", "REQUIRED", "The published hero must have a nonempty title.");
+  document.blocks.forEach((block, index) => {
+    const path = `document.blocks[${index}]`;
+    if (block.type === "paragraph") checkRenderedHighlights(block.text, block.highlights ?? [], `${path}.highlights`, issues);
+    else if (block.type === "columns") block.columns.forEach((column, columnIndex) => {
+      column.forEach((leaf, leafIndex) => {
+        if (leaf.type === "paragraph") checkRenderedHighlights(leaf.text, leaf.highlights ?? [], `${path}.columns[${columnIndex}][${leafIndex}].highlights`, issues);
+      });
+    });
+  });
 }
 
 export function validateEditorialPublishRequest(input: unknown): ValidationResult<EditorialPublishRequest> {
