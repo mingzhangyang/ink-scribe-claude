@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { editorialFromNote, isEditorialDocument, type EditorialDocument, type EditorialBlock, EDITORIAL_LIMITS } from "../../../shared/editorial.ts";
 import { nativeEditorialNote, editorialBlockText, locateEditorialBlock, editEditorialSiblings, moveEditorialBlock, newEditorialBlock, copyEditorialBlock, editorialInsertTypes } from "../../../shared/native-editorial.ts";
 import type { NoteStructure } from "../../../shared/note.ts";
@@ -62,7 +62,7 @@ function titleRuns(block: Extract<EditorialBlock, { type: "hero" }>, text: strin
 function BlockFields({ block, change, zh }: { block: EditorialBlock; change: (block: EditorialBlock, field: string) => void; zh: boolean }) {
   const tr = (cn: string, en: string) => zh ? cn : en;
   const field = (label: string, value: string, update: (value: string) => EditorialBlock, long = false) => {
-    const props = { "aria-label": label, value, onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => change(update(e.target.value), label) };
+    const props = { "aria-label": label, value, onInput: (e: FormEvent<HTMLInputElement | HTMLTextAreaElement>) => change(update(e.currentTarget.value), label) };
     return <label className="field"><span>{label}</span>{long ? <textarea rows={3} {...props} /> : <input {...props} />}</label>;
   };
   switch (block.type) {
@@ -110,7 +110,7 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
   function commit(next: EditorialDocument, transactionKey?: string) {
     if (next === document || !isEditorialDocument(next)) { setMessage(t.invalid); return false; }
     const state = useNoteStore.getState();
-    if (state.note !== note) return false;
+    if (state.note !== note) { setMessage(t.invalid); return false; }
     state.updateDiagram(current => current === note ? nativeEditorialNote(next, current) : current, transactionKey);
     setMessage(""); return true;
   }
@@ -145,7 +145,7 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
     <label className="field"><span>{tr("选择模块", "Choose block")}</span><select aria-label={tr("选择模块", "Choose block")} value={block.id} onChange={e => select(e.target.value)}>
       {blocks.map((item, i) => <option key={item.id} value={item.id}>{i + 1}. {name(item)}{item.type !== "columns" && editorialBlockText(item)[0] ? " · " + Array.from(editorialBlockText(item)[0]).slice(0, 24).join("") : ""}</option>)}
     </select></label>
-    <div className="native-fields" onFocus={() => useNoteStore.getState().endDiagramTransaction()} onBlur={() => useNoteStore.getState().endDiagramTransaction()}>
+    <div className="native-fields" key={block.id} onBlur={() => useNoteStore.getState().endDiagramTransaction()}>
       <BlockFields block={block} zh={zh} change={(next, field) => commit(
         editEditorialSiblings(document, block.id, items => items.map(item => item.id === block.id ? next : item)),
         "editorial:" + block.id + ":" + field)} />

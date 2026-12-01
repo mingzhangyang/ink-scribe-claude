@@ -124,7 +124,12 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     const picker = panel.getByLabel("选择模块", { exact: true });
     const id = await picker.inputValue();
     const extra = canvas.locator('[data-editorial-id="' + id + '"]');
-    await panel.getByLabel("正文", { exact: true }).fill("原生扩展模块");
+    const newBody = panel.getByLabel("正文", { exact: true });
+    await newBody.fill("原生扩展模块");
+    await extra.getByText("原生扩展模块", { exact: true }).waitFor({ state: "visible" }).catch(async error => {
+      console.error("E6-B input diagnostic", { value: await newBody.inputValue(), canvasText: await extra.innerText(), messages: await panel.getByRole("alert").allTextContents(), pageErrors: page.errors });
+      throw error;
+    });
     await waitForNoteReady(page);
     check("E5-native", "原生升级并编辑超过六个顶层模块", await canvas.locator(".editorial-document > .editorial-block").count() > 6 && (await extra.innerText()).includes("原生扩展模块"));
     await page.getByRole("tab", { name: "样式" }).click();
@@ -132,7 +137,9 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
     check("E6-B-selection", "从画布直接选择模块并打开内容面板", await picker.inputValue() === id && await extra.evaluate(el => el.classList.contains("native-editor-selected")));
     const bodyField = panel.getByLabel("正文", { exact: true });
     await bodyField.fill("原生可视化");
+    await extra.getByText("原生可视化", { exact: true }).waitFor({ state: "visible" });
     await bodyField.fill("原生可视化编辑");
+    await extra.getByText("原生可视化编辑", { exact: true }).waitFor({ state: "visible" });
     await waitForNoteReady(page);
     await extra.click();
     check("E6-B-reselect", "再次点选相同模块保留已编辑内容", await bodyField.inputValue() === "原生可视化编辑");
