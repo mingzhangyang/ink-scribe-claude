@@ -37,7 +37,7 @@ export function Underline({ seed, width = 100, className }: { seed: number; widt
 
 export function NoteTitle({ note, seed, naturalness, style }: { note: NoteStructure; seed: number; naturalness: number; style?: CSSProperties }) {
   return (
-    <h1 className="note-title" style={{ ...blockJitter(seed, naturalness, 0.8, 3), ...style }} data-fit>
+    <h1 className="note-title" data-content-id="title" style={{ ...blockJitter(seed, naturalness, 0.8, 3), ...style }} data-fit>
       <HandText text={note.title} seed={seed} naturalness={naturalness} />
       <Underline seed={seed} width={300} />
     </h1>
@@ -47,7 +47,7 @@ export function NoteTitle({ note, seed, naturalness, style }: { note: NoteStruct
 export function NoteDate({ date, seed, naturalness, label }: { date?: string; seed: number; naturalness: number; label?: string }) {
   if (!date) return null;
   return (
-    <div className="note-date" data-fit>
+    <div className="note-date" data-content-id="date" data-fit>
       {label ? <span className="note-date-label">{label}：</span> : null}
       <HandText text={date} seed={seed + 3} naturalness={naturalness} />
     </div>
@@ -68,9 +68,9 @@ export function CueList({
   if (cues.length === 0) return null;
   if (variant === "chips" || variant === "tags") {
     return (
-      <div className={`cue-${variant}`} data-fit>
+      <div className={`cue-${variant}`} data-content-id="cues" data-fit>
         {cues.map((cue, i) => (
-          <span key={i} className={`cue-chip cue-chip-${i % 3}`} style={blockJitter(seed + i * 17, naturalness, 2.2, 1)}>
+          <span key={i} data-content-id={`cue:${i}`} className={`cue-chip cue-chip-${i % 3}`} style={blockJitter(seed + i * 17, naturalness, 2.2, 1)}>
             {/* 包成一个盒子：芯片是纵向 flex，裸文本 "#" 会单独占一行。 */}
             <span className="cue-chip-keyword">
               {variant === "tags" ? "#" : null}
@@ -87,9 +87,9 @@ export function CueList({
     );
   }
   return (
-    <ul className={`cue-list cue-list-${variant}`}>
+    <ul className={`cue-list cue-list-${variant}`} data-content-id="cues">
       {cues.map((cue, i) => (
-        <li key={i} className="cue-item" style={blockJitter(seed + i * 31, naturalness, 0.9, 2)}>
+        <li key={i} data-content-id={`cue:${i}`} className="cue-item" style={blockJitter(seed + i * 31, naturalness, 0.9, 2)}>
           <div className="cue-keyword">
             <HandText text={cue.keyword} seed={seed + i} naturalness={naturalness} />
           </div>
@@ -133,9 +133,9 @@ export function SectionBlock({
 }) {
   const s = seed + index * 977;
   return (
-    <section className={`note-section ${className ?? ""}`} style={blockJitter(s, naturalness)}>
+    <section data-content-id={`section:${index}`} className={`note-section ${className ?? ""}`} style={blockJitter(s, naturalness)}>
       {section.heading ? (
-        <h2 className="section-heading">
+        <h2 className="section-heading" data-content-id={`heading:${index}`}>
           {number !== undefined ? <span className="section-index">{number}</span> : null}
           <HandText text={section.heading} seed={s + 1} naturalness={naturalness} />
         </h2>
@@ -148,7 +148,7 @@ export function SectionBlock({
 
 export function SummaryText({ text, seed, naturalness }: { text: string; seed: number; naturalness: number }) {
   if (!text) return null;
-  return <HandContent className="summary-text" text={text} seed={seed + 4242} naturalness={naturalness} />;
+  return <HandContent className="summary-text" editTarget="summary" text={text} seed={seed + 4242} naturalness={naturalness} />;
 }
 
 export function DoodleSlot({ doodle, seed, naturalness, className }: { doodle: DoodleSpec | null; seed: number; naturalness: number; className?: string }) {

@@ -34,11 +34,13 @@ type State = {
   aiDoodle: DoodleSpec | null;
   /** 每次生成或载入一条新笔记时递增，用于丢弃针对旧笔记的异步结果（如 AI 插图）。 */
   noteSerial: number;
-  /** D3 geometry/document snapshots, never persisted or shared between loaded notes. */
+  /** Shared bounded content/diagram snapshots, never persisted or shared between loaded notes. */
   diagramUndo: NoteStructure[];
   diagramRedo: NoteStructure[];
-  /** Coalesces repeated range-input events into one completed undo step. */
+  /** Coalesces one field focus session or diagram gesture into one undo step. */
   diagramTransaction: string | null;
+  /** Invalidates positional notebook selections when history navigates. Native blocks have stable IDs. */
+  historyNavigation: number;
   /** 每次换成另一份文档（恢复草稿、打开笔记库条目、载入已发布笔记）时递增；重新生成笔记不算。 */
   documentSerial: number;
   /** 当前编辑内容对应的本机笔记库条目；为空时“保存到笔记库”会新建一条。 */
@@ -59,8 +61,9 @@ type State = {
   loadShared: (input: { note: NoteStructure; settings: Settings; stickers: StickerItem[]; doodle: DoodleSpec | null }) => void;
   setError: (error: RequestError) => void;
   clearError: () => void;
-  updateNote: (updater: (note: NoteStructure) => NoteStructure) => void;
-  /** Record exactly one undo step for a completed diagram edit/gesture. */
+  /** Commit a content edit, optionally grouping repeated input events. */
+  updateNote: (updater: (note: NoteStructure) => NoteStructure, transactionKey?: string) => void;
+  /** Compatibility entry point for diagram inspectors; uses the same content history. */
   updateDiagram: (updater: (note: NoteStructure) => NoteStructure, transactionKey?: string) => void;
   endDiagramTransaction: () => void;
   undoDiagram: () => void;
@@ -77,7 +80,7 @@ type State = {
 
 export const useNoteStore = create<State>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       input: { text: "", template: "general", language: "auto", detail: "standard" },
       note: null,
       meta: null,
@@ -92,6 +95,7 @@ export const useNoteStore = create<State>()(
       diagramUndo: [],
       diagramRedo: [],
       diagramTransaction: null,
+      historyNavigation: 0,
       documentSerial: 0,
       libraryLink: null,
       generatedFrom: "",
@@ -141,31 +145,32 @@ export const useNoteStore = create<State>()(
         })),
       setError: (error) => set({ status: "error", error }),
       clearError: () => set({ status: "idle", error: null }),
-      updateNote: (updater) => set((s) => {
-        if (!s.note) return {};
-        const next = updater(s.note);
-        return next === s.note ? {} : { note: next, diagramUndo: [], diagramRedo: [], diagramTransaction: null };
-      }),
-      updateDiagram: (updater, transactionKey) => set((s) => {
+      updateNote: (updater, transactionKey) => set((s) => {
         if (!s.note) return {};
         const next = updater(s.note);
         if (next === s.note || JSON.stringify(next) === JSON.stringify(s.note)) return {};
+        // The explicit native upgrade is a document-kind boundary, not a text
+        // edit. Crossing it via redo could recreate a native note in a notebook
+        // layout. Preserve the existing confirmed conversion semantics.
+        if (!!next.editorialDocument !== !!s.note.editorialDocument)
+          return { note: next, diagramUndo: [], diagramRedo: [], diagramTransaction: null };
         const continueGesture = !!transactionKey && s.diagramTransaction === transactionKey;
         return { note: next,
           diagramUndo: continueGesture ? s.diagramUndo : [...s.diagramUndo, s.note].slice(-DIAGRAM_HISTORY_LIMIT),
           diagramRedo: [], diagramTransaction: transactionKey ?? null };
       }),
+      updateDiagram: (updater, transactionKey) => get().updateNote(updater, transactionKey),
       endDiagramTransaction: () => set((s) =>
         s.diagramTransaction === null ? {} : { diagramTransaction: null }),
       undoDiagram: () => set((s) => {
         if (!s.note || s.diagramUndo.length === 0) return {};
         return { note: s.diagramUndo[s.diagramUndo.length - 1], diagramUndo: s.diagramUndo.slice(0, -1),
-          diagramRedo: [...s.diagramRedo, s.note].slice(-DIAGRAM_HISTORY_LIMIT), diagramTransaction: null };
+          diagramRedo: [...s.diagramRedo, s.note].slice(-DIAGRAM_HISTORY_LIMIT), diagramTransaction: null, historyNavigation: s.historyNavigation + 1 };
       }),
       redoDiagram: () => set((s) => {
         if (!s.note || s.diagramRedo.length === 0) return {};
         return { note: s.diagramRedo[s.diagramRedo.length - 1], diagramRedo: s.diagramRedo.slice(0, -1),
-          diagramUndo: [...s.diagramUndo, s.note].slice(-DIAGRAM_HISTORY_LIMIT), diagramTransaction: null };
+          diagramUndo: [...s.diagramUndo, s.note].slice(-DIAGRAM_HISTORY_LIMIT), diagramTransaction: null, historyNavigation: s.historyNavigation + 1 };
       }),
       setAiDoodle: (spec) =>
         set((s) => ({ aiDoodle: spec, settings: { ...s.settings, doodleMode: spec ? "ai" : s.settings.doodleMode } })),

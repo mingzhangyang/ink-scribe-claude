@@ -557,6 +557,9 @@ export const en: Messages = {
   },
 
   content: {
+    chooseContent: "Choose content",
+    chooseContentHint: "Locate content…",
+    clickToEdit: "Click the title, a cue, a section or the summary on the canvas to edit it. Changes can be undone.",
     nativeEditorial: {
       heading: "Poster content", description: "Click a block on the poster or choose one below. Changes save immediately; undo any edit.",
       upgrade: "Upgrade to native poster", upgradeHint: "Convert applied poster modules to an independent document. Native posters use their own editor and cannot switch to handwriting layouts. Save a copy first if needed.",
@@ -607,7 +610,7 @@ export const en: Messages = {
       titleAccent: "Title accent text", titleAccentHint: "Enter a unique substring of the title (not the entire title). Leave it empty to clear the accent.",
       applyAccent: "Apply title accent", clearAccent: "Clear accent",
       addModule: "+ Add empty module", insertAfter: "+ Insert module below", insertAfterLabel: (i) => `Insert after module ${i}`,
-      removeWarning: "Removing this module permanently deletes its body.", confirmRemove: (i) => `Confirm remove module ${i}`,
+      removeWarning: "Removing this module deletes its body. Undo can restore it.", confirmRemove: (i) => `Confirm remove module ${i}`,
     },
     title: "Title",
     date: "Date",
@@ -624,8 +627,10 @@ export const en: Messages = {
     headingLabel: (i) => `Section ${i} heading`,
     moveUp: "Move section up",
     moveDown: "Move section down",
+    copySection: (i) => `Copy section ${i}`,
+    copySectionLimit: "Copying would exceed the section or diagram limit.",
     removeSection: (i) => `Remove section ${i}`,
-    sectionRemovesDiagrams: (count) => `This section has ${count} diagram${count === 1 ? "" : "s"}. Deleting the section also permanently deletes ${count === 1 ? "it" : "them"}.`,
+    sectionRemovesDiagrams: (count) => `This section has ${count} diagram${count === 1 ? "" : "s"}. Deleting the section also removes ${count === 1 ? "it" : "them"}. Undo can restore the section and diagrams.`,
     confirmRemoveSectionWithDiagrams: (i) => `Confirm delete section ${i} and diagrams`,
     cancelRemoveSection: "Cancel",
     bodyLabel: (i) => `Section ${i} body`,

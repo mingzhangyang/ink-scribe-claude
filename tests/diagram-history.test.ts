@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { NoteStructure } from "../shared/note.ts";
-import { insertDiagram, setDiagramCaption, updateTemplateParams } from "../src/diagrams/editor.ts";
+import { editorialFromNote } from "../shared/editorial.ts";
+import { nativeEditorialNote } from "../shared/native-editorial.ts";
+import { canDuplicateSection, duplicateSection, insertDiagram, removeSection, reorderSection, setDiagramCaption, updateTemplateParams } from "../src/diagrams/editor.ts";
 import { useNoteStore } from "../src/state/store.ts";
 
 function original(): NoteStructure {
@@ -44,7 +46,7 @@ describe("D3 history: bounded and document-scoped", () => {
     expect(useNoteStore.getState().diagramUndo).toHaveLength(1);
   });
 
-  it("bounds history and discards snapshots after changing a different content section", () => {
+  it("bounds the shared history and preserves earlier diagram edits across text changes", () => {
     useNoteStore.getState().updateDiagram((note) => insertDiagram(note, 0, "number-line"));
     for (let i = 0; i < 45; i++) {
       useNoteStore.getState().updateDiagram((note) => setDiagramCaption(note, 0, "Revision " + i));
@@ -52,9 +54,13 @@ describe("D3 history: bounded and document-scoped", () => {
     expect(useNoteStore.getState().diagramUndo).toHaveLength(30);
     useNoteStore.getState().undoDiagram();
     expect(useNoteStore.getState().diagramRedo).toHaveLength(1);
+    const previousTitle = useNoteStore.getState().note?.title;
     useNoteStore.getState().updateNote((note) => ({ ...note, title: "Another title" }));
-    expect(useNoteStore.getState().diagramUndo).toHaveLength(0);
+    expect(useNoteStore.getState().diagramUndo).toHaveLength(30);
     expect(useNoteStore.getState().diagramRedo).toHaveLength(0);
+    useNoteStore.getState().undoDiagram();
+    expect(useNoteStore.getState().note?.title).toBe(previousTitle);
+    expect(useNoteStore.getState().note?.diagrams?.[0].caption).toBe("Revision 43");
   });
 
   it("clears history when a new note is generated or loaded", () => {
@@ -104,6 +110,83 @@ describe("diagram slider transactions", () => {
     expect(useNoteStore.getState().note?.diagrams?.[0].params).toMatchObject({ thetaDeg: 32 });
     useNoteStore.getState().updateNote((note) => ({ ...note, title: "Changed title" }));
     expect(useNoteStore.getState().diagramTransaction).toBeNull();
+    expect(useNoteStore.getState().diagramUndo).toHaveLength(3);
+  });
+});
+
+
+describe("U2 shared content history", () => {
+  beforeEach(() => {
+    useNoteStore.setState({ note: original(), diagramUndo: [], diagramRedo: [], diagramTransaction: null, historyNavigation: 0 });
+  });
+  afterEach(() => {
+    useNoteStore.setState({ note: null, diagramUndo: [], diagramRedo: [], diagramTransaction: null });
+  });
+  it("coalesces typing until blur, and treats different fields as separate edits", () => {
+    const edit = (title: string) => useNoteStore.getState().updateNote(note => ({ ...note, title }), "title");
+    edit("A"); edit("AB"); edit("ABC");
+    expect(useNoteStore.getState().diagramUndo).toHaveLength(1);
+    useNoteStore.getState().endDiagramTransaction();
+    edit("ABCD");
+    useNoteStore.getState().updateNote(note => ({ ...note, summary: "Edited summary" }), "summary");
+    expect(useNoteStore.getState().diagramUndo).toHaveLength(3);
+    useNoteStore.getState().undoDiagram();
+    expect(useNoteStore.getState().note?.summary).toBe("Done");
+    useNoteStore.getState().undoDiagram();
+    expect(useNoteStore.getState().note?.title).toBe("ABC");
+    useNoteStore.getState().undoDiagram();
+    expect(useNoteStore.getState().note).toEqual(original());
+    expect(useNoteStore.getState().historyNavigation).toBe(3);
+    useNoteStore.getState().redoDiagram();
+    expect(useNoteStore.getState().note?.title).toBe("ABC");
+    expect(useNoteStore.getState().historyNavigation).toBe(4);
+  });
+  it("keeps diagram ownership atomic across section movement and deletion", () => {
+    const store = useNoteStore.getState();
+    store.updateNote(note => ({ ...note, sections: [...note.sections, { heading: "Second", content: "Text", highlights: [] }] }));
+    store.updateDiagram(note => insertDiagram(note, 0, "number-line"));
+    const before = useNoteStore.getState().note;
+    store.updateNote(note => reorderSection(note, 0, 1));
+    const reordered = useNoteStore.getState().note;
+    expect(reordered?.diagrams?.[0].afterSection).toBe(1);
+    store.updateNote(note => removeSection(note, 1));
+    expect(useNoteStore.getState().note?.diagrams ?? []).toHaveLength(0);
+    store.undoDiagram();
+    expect(useNoteStore.getState().note).toEqual(reordered);
+    store.undoDiagram();
+    expect(useNoteStore.getState().note).toEqual(before);
+    store.redoDiagram(); store.redoDiagram();
+    expect(useNoteStore.getState().note?.sections).toHaveLength(1);
+  });
+  it("duplicates a complete section with independent diagrams and respects limits", () => {
+    const store = useNoteStore.getState();
+    store.updateDiagram(note => insertDiagram(note, 0, "number-line"));
+    const before = useNoteStore.getState().note!;
+    expect(canDuplicateSection(before, 0)).toBe(true);
+    store.updateNote(note => duplicateSection(note, 0));
+    const copied = useNoteStore.getState().note!;
+    expect(copied.sections).toHaveLength(2);
+    expect(copied.sections[1]).toEqual(copied.sections[0]);
+    expect(copied.sections[1]).not.toBe(copied.sections[0]);
+    expect(copied.diagrams?.map(diagram => diagram.afterSection)).toEqual([0, 1]);
+    const first = copied.diagrams?.[0], second = copied.diagrams?.[1];
+    expect(first?.template === "number-line" && second?.template === "number-line" && first.params !== second.params).toBe(true);
+    expect(canDuplicateSection(copied, 0)).toBe(false);
+    expect(duplicateSection(copied, 0)).toBe(copied);
+    store.undoDiagram();
+    expect(useNoteStore.getState().note).toBe(before);
+    store.redoDiagram();
+    expect(useNoteStore.getState().note).toBe(copied);
+  });
+  it("does not store no-op text changes or mix history across native conversion", () => {
+    const store = useNoteStore.getState();
+    store.updateNote(note => ({ ...note }));
     expect(useNoteStore.getState().diagramUndo).toHaveLength(0);
+    store.updateNote(note => ({ ...note, title: "Edited title" }));
+    store.updateNote(note => nativeEditorialNote(editorialFromNote(note), note));
+    expect(useNoteStore.getState().note?.editorialDocument).toBeDefined();
+    expect(useNoteStore.getState().diagramUndo).toHaveLength(0);
+    store.undoDiagram();
+    expect(useNoteStore.getState().note?.editorialDocument).toBeDefined();
   });
 });

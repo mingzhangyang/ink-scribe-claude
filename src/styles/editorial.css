@@ -228,7 +228,6 @@
 
 .native-fields, .native-item { display: grid; gap: 6px; min-width: 0; }
 .native-editorial-controls select { min-width: 0; max-width: 100%; }
-.native-editor-selected { outline: 2px dashed #5689c7; outline-offset: 2px; }
 @media (max-width: 900px) {
   .native-actions button, .native-editorial-controls select { min-height: 44px; }
 }

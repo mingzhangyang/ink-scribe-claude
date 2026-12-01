@@ -10,6 +10,7 @@ import { resolveDoodle } from "../note/NotePage.tsx";
 import { useT } from "../../i18n/index.ts";
 import { usePreferences } from "../../state/preferences.ts";
 import { confirmAction } from "../ConfirmDialog.tsx";
+import { DiagramHistoryButtons } from "../DiagramHistoryButtons.tsx";
 
 export function UpgradeEditorial({ note }: { note: NoteStructure }) {
   const t = useT().content.nativeEditorial;
@@ -100,25 +101,18 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
   const index = siblings.indexOf(block);
   const [message, setMessage] = useState("");
   const settings = useNoteStore(s => s.settings);
-  const undo = useNoteStore(s => s.diagramUndo.length), redo = useNoteStore(s => s.diagramRedo.length);
   useEffect(() => { setMessage(""); useNoteStore.getState().endDiagramTransaction(); }, [block.id]);
-  useEffect(() => {
-    const el = Array.from(window.document.querySelectorAll<HTMLElement>(".workspace .note-page [data-editorial-id]")).find(node => node.dataset.editorialId === block.id);
-    el?.classList.add("native-editor-selected");
-    return () => el?.classList.remove("native-editor-selected");
-  }, [document, block.id]);
   function commit(next: EditorialDocument, transactionKey?: string) {
     if (next === document || !isEditorialDocument(next)) { setMessage(t.invalid); return false; }
     const state = useNoteStore.getState();
     if (state.note !== note) { setMessage(t.invalid); return false; }
-    state.updateDiagram(current => current === note ? nativeEditorialNote(next, current) : current, transactionKey);
+    state.updateNote(current => current === note ? nativeEditorialNote(next, current) : current, transactionKey);
     setMessage(""); return true;
   }
   const edit = (change: (items: EditorialBlock[]) => EditorialBlock[]) => commit(editEditorialSiblings(document, block.id, change));
   const select = (id: string) => { useNoteStore.getState().endDiagramTransaction(); setMessage(""); onSelect(id); };
   const name = (item: EditorialBlock) => labels[item.type][zh ? 0 : 1];
   const blocks = document.blocks.flatMap<EditorialBlock>(item => item.type === "columns" ? [item, ...item.columns.flat()] : [item]);
-  const history = (redo: boolean) => { setMessage(""); const state = useNoteStore.getState(); if (redo) state.redoDiagram(); else state.undoDiagram(); };
   function exportRequest() {
     const current = useNoteStore.getState();
     if (current.note !== note) return;
@@ -138,14 +132,11 @@ export function NativeEditorialEditor({ note, selectedId, onSelect }: { note: No
   }
   return <div className="panel-body content-editor native-editorial-controls">
     <h3>{t.heading}</h3><p className="hint">{t.description}</p>
-    <div className="button-row native-actions">
-      <button type="button" className="btn btn-secondary" disabled={!undo} onClick={() => history(false)}>{tr("撤销", "Undo")}</button>
-      <button type="button" className="btn btn-secondary" disabled={!redo} onClick={() => history(true)}>{tr("重做", "Redo")}</button>
-    </div>
+    <div className="button-row content-history native-actions"><DiagramHistoryButtons primary onNavigate={() => setMessage("")} /></div>
     <label className="field"><span>{tr("选择模块", "Choose block")}</span><select aria-label={tr("选择模块", "Choose block")} value={block.id} onChange={e => select(e.target.value)}>
       {blocks.map((item, i) => <option key={item.id} value={item.id}>{i + 1}. {name(item)}{item.type !== "columns" && editorialBlockText(item)[0] ? " · " + Array.from(editorialBlockText(item)[0]).slice(0, 24).join("") : ""}</option>)}
     </select></label>
-    <div className="native-fields" key={block.id} onBlur={() => useNoteStore.getState().endDiagramTransaction()}>
+    <div className="native-fields" data-content-field={"native:" + block.id} key={block.id} onBlur={() => useNoteStore.getState().endDiagramTransaction()}>
       <BlockFields block={block} zh={zh} change={(next, field) => commit(
         editEditorialSiblings(document, block.id, items => items.map(item => item.id === block.id ? next : item)),
         "editorial:" + block.id + ":" + field)} />

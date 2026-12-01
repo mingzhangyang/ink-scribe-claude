@@ -55,13 +55,13 @@ export const HandText = memo(function HandText({ text, highlights = [], colorOff
   );
 });
 
-type ContentProps = HandTextProps & { className?: string };
+type ContentProps = HandTextProps & { className?: string; editTarget?: string };
 
 /** 段落正文：识别列表行，每行独立抖动。 */
-export const HandContent = memo(function HandContent({ text, highlights = [], colorOffset, seed, naturalness, className }: ContentProps) {
+export const HandContent = memo(function HandContent({ text, highlights = [], colorOffset, seed, naturalness, className, editTarget }: ContentProps) {
   const lines = parseContentLines(text);
   return (
-    <div className={`hand-content ${className ?? ""}`}>
+    <div className={`hand-content ${className ?? ""}`} data-content-id={editTarget}>
       {lines.map((line, i) => {
         const lineSeed = seed + i * 101;
         switch (line.kind) {

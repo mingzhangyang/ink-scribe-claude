@@ -1,5 +1,5 @@
 import { DIAGRAM_LIMITS, validDiagramBlocks, type DiagramBlock, type DiagramTemplate } from "../../shared/diagram.ts";
-import type { NoteStructure } from "../../shared/note.ts";
+import { NOTE_LIMITS, type NoteStructure } from "../../shared/note.ts";
 import { cleanText } from "../../shared/text.ts";
 
 /**
@@ -90,4 +90,26 @@ export function removeSection(note: NoteStructure, index: number): NoteStructure
   const result = { ...note, sections, ...(diagrams ? { diagrams } : {}) };
   if (result.diagrams?.length === 0) delete result.diagrams;
   return result;
+}
+
+/** Duplicate committed content and every attached diagram as one command.
+ * Never silently drop diagrams to satisfy the document budget. */
+export function canDuplicateSection(note: NoteStructure, index: number): boolean {
+  if (!Number.isSafeInteger(index) || index < 0 || index >= note.sections.length ||
+    note.sections.length >= NOTE_LIMITS.maxSections) return false;
+  const diagrams = note.diagrams ?? [];
+  return diagrams.length + diagrams.filter(diagram => diagram.afterSection === index).length <= DIAGRAM_LIMITS.maxBlocks;
+}
+
+export function duplicateSection(note: NoteStructure, index: number): NoteStructure {
+  if (!canDuplicateSection(note, index)) return note;
+  const source = note.sections[index];
+  const sections = [...note.sections];
+  sections.splice(index + 1, 0, { ...source, highlights: [...source.highlights] });
+  const diagrams = note.diagrams?.flatMap(diagram => {
+    if (diagram.afterSection === index) return [diagram, { ...structuredClone(diagram), afterSection: index + 1 }];
+    return [diagram.afterSection > index ? { ...diagram, afterSection: diagram.afterSection + 1 } : diagram];
+  });
+  if (diagrams && !validDiagramBlocks(diagrams, sections.length)) return note;
+  return { ...note, sections, ...(diagrams ? { diagrams } : {}) };
 }

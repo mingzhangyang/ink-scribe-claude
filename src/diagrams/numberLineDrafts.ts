@@ -9,7 +9,7 @@ export type NumberLineField = keyof NumberLineParams;
 export type NumberLineFields = Record<NumberLineField, string>;
 
 export type PendingNumberLine = {
-  /** A params reference survives caption edits but not template replacement or undo. */
+  /** A params reference survives caption and structural edits, but not replacement. */
   sourceParams: NumberLineParams;
   section: number;
   noteSerial: number;
@@ -129,3 +129,27 @@ export const useNumberLineDrafts = create<NumberLineDraftState>((set, get) => ({
     return true;
   },
 }));
+
+// Follow surviving parameter identities across positional section/diagram edits.
+// Drop drafts when their source disappears or the document changes: Undo/Redo
+// must not resurrect unapplied input from an earlier snapshot.
+useNoteStore.subscribe((state, previous) => {
+  if (state.note === previous.note && state.noteSerial === previous.noteSerial) return;
+  const { drafts } = useNumberLineDrafts.getState();
+  const entries = Object.entries(drafts);
+  const next: PendingNumberLines = {};
+  if (state.noteSerial === previous.noteSerial) {
+    for (const [key, pending] of entries) {
+      if (!activeNumberLineDraft(previous.note, previous.noteSerial, Number(key), drafts)) continue;
+      const matches = (state.note?.diagrams ?? []).flatMap((block, index) =>
+        block.template === "number-line" && block.params === pending.sourceParams ? [{ block, index }] : []);
+      // Never guess if a source identity is ambiguous. Copies have independent params.
+      if (matches.length !== 1) continue;
+      const { block, index } = matches[0];
+      next[index] = pending.section === block.afterSection ? pending : { ...pending, section: block.afterSection };
+    }
+  }
+  if (entries.length !== Object.keys(next).length || entries.some(([key, pending]) => next[Number(key)] !== pending)) {
+    useNumberLineDrafts.setState({ drafts: next });
+  }
+});
