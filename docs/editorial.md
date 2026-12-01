@@ -297,3 +297,5 @@ schematic selector thumbnails are not full document image previews.
 ## E6-B native tree editor
 
 Native content uses validated tree transactions, sibling drag/reorder, nested column insertion, copy/delete, staged field editing and existing bounded note history. Advanced JSON remains available. Canvas clicks select blocks in the content tab. No schema change. Device and export regression verification remains required.
+
+E6-B supports template switching and conversion to custom diagram primitives, with staged validated field edits. Selection outlines are removed from export snapshots. The existing history handles native document transactions; JSON remains an advanced fallback. Custom shapes use numeric fields rather than free-positioning editorial blocks.
