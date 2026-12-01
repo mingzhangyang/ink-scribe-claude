@@ -2782,3 +2782,6 @@ a.brand {
 @media (max-width: 900px) {
   .content-history .btn, .content-locator select { min-height: 44px; }
 }
+
+/* Keep raw fields mounted when a semantic role clears during typing. */
+.plain-module-fields { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

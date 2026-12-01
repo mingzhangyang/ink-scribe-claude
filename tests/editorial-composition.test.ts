@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composeSection, editorialSourceIssues, stripEditorialAnnotations, validTitleAccent } from "../shared/editorial-composition.ts";
+import { allowsPresentation, composeSection, editorialSourceIssues, LAYOUT_PRESENTATIONS, restrictGeneratedPresentation, stripEditorialAnnotations, validTitleAccent } from "../shared/editorial-composition.ts";
 import { editorialFromNote, isEditorialDocument } from "../shared/editorial.ts";
 import { normalizeNoteStructure, type NoteStructure } from "../shared/note.ts";
 import { readDocument, type NoteDocument } from "../shared/document.ts";
@@ -100,5 +100,26 @@ describe("E3 source-preserving composition", () => {
     const recovered = readDocument({ ...document, note: bad }).note;
     expect(recovered?.titleAccent).toBeUndefined();
     expect(recovered?.sections).toEqual([{ content: "Unfinished.", highlights: [] }]);
+  });
+});
+
+
+describe("U3 layout policy", () => {
+  it("restricts generated roles but never changes section text or the original note", () => {
+    const before = JSON.stringify(note);
+    for (const style of Object.keys(LAYOUT_PRESENTATIONS) as Array<keyof typeof LAYOUT_PRESENTATIONS>) {
+      const result = restrictGeneratedPresentation(note, style);
+      expect(result.sections.map(section => section.content)).toEqual(note.sections.map(section => section.content));
+      expect(result.titleAccent).toBe(note.titleAccent);
+      expect(result.sections.every(section => section.presentation === undefined || allowsPresentation(style, section.presentation))).toBe(true);
+      expect(validatePublishRequest({ schemaVersion: 1, note: result, appearance: { layout: style } }).ok).toBe(true);
+    }
+    expect(restrictGeneratedPresentation(note, "editorial")).toBe(note);
+    expect(JSON.stringify(note)).toBe(before);
+    expect(allowsPresentation("classic-cornell", "comparison")).toBe(false);
+    expect(allowsPresentation("free-journal", "card-grid")).toBe(true);
+    expect(allowsPresentation("free-journal", "columns")).toBe(false);
+    expect(allowsPresentation("minimal", "columns-2-1")).toBe(true);
+    expect(allowsPresentation("minimal", "unknown")).toBe(false);
   });
 });

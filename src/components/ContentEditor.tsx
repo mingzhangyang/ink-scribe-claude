@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { NoteCue, NoteSection, NoteStructure } from "../../shared/note.ts";
 import { NOTE_LIMITS } from "../../shared/note.ts";
-import { validTitleAccent } from "../../shared/editorial-composition.ts";
+import { allowsPresentation, composeSection, LAYOUT_PRESENTATIONS, validTitleAccent } from "../../shared/editorial-composition.ts";
 import { insertEditorialSection } from "../../shared/editorial-edit.ts";
 import { NativeEditorialEditor, UpgradeEditorial } from "./editorial/NativeEditorialEditor.tsx";
 import { EditorialModuleEditor, EditorialTitleAccent } from "./editorial/EditorialModuleEditor.tsx";
@@ -102,7 +102,8 @@ function DiagramQuickInsert() {
 /** 结构化编辑：直接修改画布使用的 NoteStructure，便于修正 AI 的遗漏或措辞。 */
 export function ContentEditor({ selectedId, onSelect }: { selectedId?: string; onSelect: (id?: string, jump?: boolean, focus?: boolean) => void }) {
   const note = useNoteStore((s) => s.note);
-  const editorial = useNoteStore((s) => s.settings.layout === "editorial");
+  const layout = useNoteStore((s) => s.settings.layout);
+  const editorial = layout === "editorial";
   const noteSerial = useNoteStore((s) => s.noteSerial);
   const historyNavigation = useNoteStore((s) => s.historyNavigation);
   const updateNote = useNoteStore((s) => s.updateNote);
@@ -176,7 +177,7 @@ export function ContentEditor({ selectedId, onSelect }: { selectedId?: string; o
         <span>{t.content.title}</span>
         <input type="text" value={note.title} maxLength={NOTE_LIMITS.title} onChange={(e) => patch({ title: e.target.value }, "title")} onBlur={endTransaction} />
       </label>
-      {editorial ? <EditorialTitleAccent key={JSON.stringify([noteSerial, note.title, note.titleAccent])} title={note.title}
+      {editorial || note.titleAccent ? <EditorialTitleAccent key={JSON.stringify([noteSerial, note.title, note.titleAccent])} title={note.title}
         accent={note.titleAccent} onCommit={(titleAccent) => patch({ titleAccent })} /> : null}
       <label className="field" data-content-field="date">
         <span>{t.content.date}</span>
@@ -219,19 +220,21 @@ export function ContentEditor({ selectedId, onSelect }: { selectedId?: string; o
         <legend>{editorial ? t.content.editorial.modules(note.sections.length, NOTE_LIMITS.maxSections) : t.content.sections(note.sections.length, NOTE_LIMITS.maxSections)}</legend>
         {editorial ? <p className="hint">{t.content.editorial.moduleHelp}</p> : null}
         {note.sections.map((section, i) => {
+          const sharedModule = allowsPresentation(layout, section.presentation) && section.presentation !== "paragraph" && !!composeSection(section, section.presentation);
+          const moduleEditor = editorial || sharedModule;
           const missing = section.highlights.filter((h) => !section.content.toLowerCase().includes(h.toLowerCase()));
           const attachedDiagramCount = note.diagrams?.filter((diagram) => diagram.afterSection === i).length ?? 0;
           const confirmDelete = (editorial || attachedDiagramCount > 0)
             && pendingSectionRemoval?.section === section
             && pendingSectionRemoval.diagrams === note.diagrams;
           const rawFields = <>
-              {section.presentation && section.presentation !== "paragraph" ? <p className="hint">{t.content.editorialPresentationHint}</p> : null}
+              {section.presentation && section.presentation !== "paragraph" ? <p className="hint">{moduleEditor ? t.content.editorialPresentationHint : t.content.modulePlainFallback}</p> : null}
               <textarea
                 value={section.content}
                 rows={4}
                 maxLength={NOTE_LIMITS.content}
                 aria-label={t.content.bodyLabel(i + 1)}
-                data-content-field={!editorial || !section.presentation || section.presentation === "paragraph" ? `section:${i}` : undefined}
+                data-content-field={!moduleEditor || !section.presentation || section.presentation === "paragraph" ? `section:${i}` : undefined}
                 onChange={(e) => patchSection(i, { content: e.target.value }, "body")} onBlur={endTransaction}
               />
               <input
@@ -299,8 +302,8 @@ export function ContentEditor({ selectedId, onSelect }: { selectedId?: string; o
                 <button type="button" className="btn btn-link"
                   onClick={() => setPendingSectionRemoval(null)}>{t.content.cancelRemoveSection}</button>
               </div> : null}
-              {editorial ? <EditorialModuleEditor key={noteSerial + ":" + i} section={section} index={i}
-                onCommit={(next) => commitModule(i, section, next)}>{rawFields}</EditorialModuleEditor> : rawFields}
+              <EditorialModuleEditor key={noteSerial + ":" + layout + ":" + i} section={section} index={i} allowedRoles={LAYOUT_PRESENTATIONS[layout]} enabled={moduleEditor}
+                onCommit={(next) => commitModule(i, section, next)}>{rawFields}</EditorialModuleEditor>
               {editorial && note.sections.length < NOTE_LIMITS.maxSections ? <button type="button" className="btn btn-link"
                 aria-label={t.content.editorial.insertAfterLabel(i + 1)}
                 onClick={() => structuralEdit(() => updateNote((current) => current.sections[i] === section ? insertEditorialSection(current, i + 1) : current))}>

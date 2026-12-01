@@ -165,7 +165,7 @@ export function isEditorialDocument(value: unknown): value is EditorialDocument 
 
 /** Translate a valid layout annotation into native editorial blocks. The
  * source section is unchanged; invalid/unfinished edits use a paragraph. */
-function sectionBlock(section: NoteStructure["sections"][number], index: number): EditorialLeaf | ColumnsBlock {
+export function editorialSectionBlock(section: NoteStructure["sections"][number], index: number): EditorialLeaf | ColumnsBlock {
   const id = "legacy-paragraph-" + index;
   const paragraph: ParagraphBlock = { id, type: "paragraph", text: section.content, highlights: [...section.highlights] };
   const composition = composeSection(section, section.presentation);
@@ -225,7 +225,7 @@ export function editorialFromNote(note: NoteStructure): EditorialDocument {
       id: "legacy-heading-" + index, type: "section-header", title: section.heading,
       number: String(++number).padStart(2, "0"),
     });
-    blocks.push(sectionBlock(section, index));
+    blocks.push(editorialSectionBlock(section, index));
     note.diagrams?.forEach((diagram, diagramIndex) => {
       if (diagram.afterSection === index) blocks.push({
         id: "legacy-diagram-" + diagramIndex, type: "diagram", diagram,

@@ -112,7 +112,7 @@ export function fitNoteTitle(page: HTMLElement): void {
     // nor removing decorative rotation changes where the line breaks occur.
     title.style.textAlign = "left";
     title.style.transform = "none";
-    const text = title.querySelector<HTMLElement>("[data-fit-text]");
+    const text = title.querySelector<HTMLElement>("[data-title-text]") ?? title.querySelector<HTMLElement>("[data-fit-text]");
     if (!text || !hasOrphanedTitleLine(title, text, baseSize)) return;
 
     title.style.whiteSpace = "nowrap";

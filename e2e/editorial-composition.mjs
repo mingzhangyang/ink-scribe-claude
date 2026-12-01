@@ -44,6 +44,50 @@ export async function verifyEditorialComposition({ newPage, check, url, outputDi
       ["columns", "steps", "metrics", "comparison", "quote"].every((type) => result.types.includes(type)) &&
       result.steps === 4 && result.accent === "视觉" &&
       result.values.join("|") === "12|90%|4天" && result.text.includes("保存海报。"), JSON.stringify(result));
+    // U3: switch layouts without regeneration or changing the canonical content.
+    const styleTab = page.getByRole("tab", { name: "样式", exact: true });
+    const layoutRadio = (name) => page.getByRole("radio", { name });
+    for (const [name, comparison] of [[/混合康奈尔/, false], [/经典康奈尔/, false], [/自由手账/, true], [/简约手札/, true]]) {
+      await styleTab.click();
+      await layoutRadio(name).click();
+      await waitForNoteReady(page);
+      const view = await canvas.evaluate(el => ({
+        modules: [...el.querySelectorAll("[data-semantic-module]")].map(node => node.dataset.semanticModule),
+        title: el.querySelector("[data-title-text] mark")?.textContent,
+        text: el.textContent,
+      }));
+      check("U3-layout-" + name.source, "共享语义模块并保留不兼容段落", view.modules.includes("metrics") && view.modules.includes("steps") &&
+        view.modules.includes("comparison") === comparison && !view.modules.includes("intro") &&
+        view.title === "视觉" && view.text.includes("用完整正文解释观点。") && view.text.includes("90%"), JSON.stringify(view));
+    }
+    // Editing the original metric text clears its role, but must not unmount
+    // the focused textarea; the whole edit remains one U2 undo session.
+    await page.getByRole("tab", { name: "内容", exact: true }).click();
+    const u3Metric = page.getByLabel("段落 3 正文", { exact: true });
+    await u3Metric.fill("参与者：12\\n完成率：91%");
+    await u3Metric.press("End");
+    await u3Metric.pressSequentially(" test");
+    check("U3-raw-edit", "原始正文修改后保持焦点并降级为普通段落",
+      await u3Metric.inputValue() === "参与者：12\\n完成率：91% test" &&
+      await u3Metric.evaluate(el => document.activeElement === el) &&
+      await canvas.locator('[data-semantic-module="metrics"]').count() === 0);
+    await page.locator(".content-history").getByRole("button", { name: "撤销", exact: true }).click();
+    await waitForNoteReady(page);
+    check("U3-undo", "撤销恢复原有数字模块与原文", await canvas.locator('[data-semantic-module="metrics"]').count() === 1 &&
+      await u3Metric.inputValue() === note.sections[2].content);
+    await page.getByRole("tab", { name: "导出" }).click();
+    const [notebookDownload] = await Promise.all([
+      page.waitForEvent("download", { timeout: 60000 }),
+      page.getByRole("button", { name: "下载图片", exact: true }).click(),
+    ]);
+    const notebookFile = outputDir + "/u3-notebook.png";
+    await notebookDownload.saveAs(notebookFile);
+    check("U3-export", "共享语义模块的普通笔记可导出", pngSize(notebookFile).sig === "PNG");
+    await styleTab.click();
+    await layoutRadio(/杂志海报/).click();
+    await waitForNoteReady(page);
+    check("U3-restore", "切回海报恢复原始模块且无需再次生成", await canvas.locator('[data-editorial-block="columns"]').count() === 1 &&
+      await canvas.locator('[data-editorial-block="comparison"]').count() === 1);
     await page.getByRole("tab", { name: "导出" }).click();
     const [download] = await Promise.all([
       page.waitForEvent("download", { timeout: 60000 }),

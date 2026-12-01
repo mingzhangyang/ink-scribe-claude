@@ -19,24 +19,12 @@ function Card({ card, number, editTarget }: { card: EditorialCard; number?: numb
   );
 }
 
-/** Deterministic flow renderer; accepts only the typed, validated content contract.
- * The surrounding canvas owns page size, paper, fonts, fit and export. */
-export function EditorialDocumentView({ document, seed, naturalness = 0, projected = false, footer }: {
-  document: EditorialDocument; seed: number; naturalness?: number; projected?: boolean; footer?: ReactNode;
-}) {
-  // Highlight palette slots follow reading order, including in column groups.
-  const offsets = new Map<string, number>();
-  let offset = 0;
-  const count = (block: EditorialBlock) => {
-    if (block.type === "paragraph") {
-      offsets.set(block.id, offset);
-      offset += block.highlights?.length ?? 0;
-    } else if (block.type === "columns") {
-      block.columns.forEach((column) => column.forEach(count));
-    }
-  };
-  document.blocks.forEach(count);
-
+/** Shared semantic block renderer. Notebook sections own their heading,
+ * selection and diagram flow; embedded modules add no inspector targets. */
+export function EditorialBlockView({ block, seed, naturalness = 0, projected = false, embedded = false, offsets }: {
+  block: EditorialBlock; seed: number; naturalness?: number; projected?: boolean; embedded?: boolean;
+  offsets?: ReadonlyMap<string, number>;
+}): ReactNode {
   // The deterministic legacy projection keeps NoteStructure authoritative.
   // Map each projected root back to its originating field, not to a native ID.
   // Nested column leaves inherit their root's target. Native IDs stay opaque.
@@ -60,7 +48,7 @@ export function EditorialDocumentView({ document, seed, naturalness = 0, project
             <Text key={i} className={run.tone === "accent" ? "editorial-emphasis" : undefined}>{run.text}</Text>
           ))}</h1>
           {block.subtitle ? <Text className="editorial-eyebrow">{block.subtitle}</Text> : null}
-          {block.date ? <Text className="editorial-date" editTarget={projected ? "date" : undefined}>{block.date}</Text> : null}
+          {block.date ? <Text className="editorial-date" editTarget={projected && !embedded ? "date" : undefined}>{block.date}</Text> : null}
         </header>;
         break;
       case "section-header":
@@ -71,7 +59,7 @@ export function EditorialDocumentView({ document, seed, naturalness = 0, project
         </h2>;
         break;
       case "paragraph":
-        content = <HandContent text={block.text} highlights={block.highlights} colorOffset={offsets.get(block.id)} seed={blockSeed} naturalness={naturalness} />;
+        content = <HandContent text={block.text} highlights={block.highlights} colorOffset={offsets?.get(block.id)} seed={blockSeed} naturalness={naturalness} />;
         break;
       case "columns":
         content = <div className={"editorial-columns editorial-ratio-" + block.ratio.replace(":", "-")}>
@@ -81,7 +69,7 @@ export function EditorialDocumentView({ document, seed, naturalness = 0, project
       case "card-grid":
         content = <>{block.title ? <h2 className="editorial-small-heading"><Text>{block.title}</Text></h2> : null}
           <div className={"editorial-grid editorial-grid-" + block.columns}>
-            {block.items.map((card, i) => <Card key={i} card={card} editTarget={projected && block.id === "legacy-cues" ? `cue:${i}` : undefined} />)}
+            {block.items.map((card, i) => <Card key={i} card={card} editTarget={projected && !embedded && block.id === "legacy-cues" ? `cue:${i}` : undefined} />)}
           </div></>;
         break;
       case "steps":
@@ -126,13 +114,35 @@ export function EditorialDocumentView({ document, seed, naturalness = 0, project
         return exhaustive;
       }
     }
-    return <div key={block.id} className="editorial-block" data-editorial-block={block.type} data-editorial-id={block.id} data-content-id={editTarget(block)}>{content}</div>;
+    return <div key={block.id} className="editorial-block" data-editorial-block={block.type} data-editorial-id={block.id} data-content-id={embedded ? undefined : editTarget(block)}>{content}</div>;
   };
+
+  return render(block);
+}
+
+/** Deterministic flow renderer; accepts only the typed, validated content contract.
+ * The surrounding canvas owns page size, paper, fonts, fit and export. */
+export function EditorialDocumentView({ document, seed, naturalness = 0, projected = false, footer }: {
+  document: EditorialDocument; seed: number; naturalness?: number; projected?: boolean; footer?: ReactNode;
+}) {
+  // Highlight palette slots follow reading order, including in column groups.
+  const offsets = new Map<string, number>();
+  let offset = 0;
+  const count = (block: EditorialBlock) => {
+    if (block.type === "paragraph") {
+      offsets.set(block.id, offset);
+      offset += block.highlights?.length ?? 0;
+    } else if (block.type === "columns") {
+      block.columns.forEach((column) => column.forEach(count));
+    }
+  };
+  document.blocks.forEach(count);
+
 
   return (
     <article className="note-body editorial-document" lang={document.language === "zh" ? "zh-CN" : "en"}
       data-editorial-version={document.schemaVersion} data-fit>
-      {document.blocks.map(render)}
+      {document.blocks.map(block => <EditorialBlockView key={block.id} block={block} seed={seed} naturalness={naturalness} projected={projected} offsets={offsets} />)}
       {footer}
     </article>
   );

@@ -61,8 +61,8 @@ function Fields({ role, fields, onChange }: {
   </label>;
 }
 
-export function EditorialModuleEditor({ section, index, onCommit, children }: {
-  section: NoteSection; index: number; onCommit: (next: NoteSection) => void; children: ReactNode;
+export function EditorialModuleEditor({ section, index, onCommit, children, allowedRoles = SECTION_PRESENTATIONS, enabled = true }: {
+  section: NoteSection; index: number; onCommit: (next: NoteSection) => void; children: ReactNode; allowedRoles?: readonly SectionPresentation[]; enabled?: boolean;
 }) {
   const t = useT().content.editorial;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -71,32 +71,32 @@ export function EditorialModuleEditor({ section, index, onCommit, children }: {
   useEffect(() => {
     setDraft((current) => current?.original === section ? current : null);
   }, [section]);
-  const active = draft?.original === section ? draft : null;
+  const active = enabled && draft?.original === section ? draft : null;
   const role = section.presentation ?? "paragraph";
   const open = (nextRole: SectionPresentation) =>
     setDraft({ original: section, role: nextRole, fields: moduleFieldsFor(section, nextRole) });
   const candidate = active ? applyModuleFields(section, active.role, active.fields) : null;
 
   function choose(value: string) {
-    if (!isSectionPresentation(value) || value === role) return;
+    if (!isSectionPresentation(value) || !allowedRoles.includes(value) || value === role) return;
     const next = applyModuleContent(section, value, section.content);
     if (next) onCommit(next);
     else open(value);
   }
 
-  return <div className="editorial-module-controls" data-module-section={index}>
-    <div className="module-selector">
+  return <div className={enabled ? "editorial-module-controls" : "plain-module-fields"} data-module-section={enabled ? index : undefined}>
+    {enabled ? <div className="module-selector">
       <label className="field">
         <span>{t.moduleType}</span>
         <select aria-label={t.moduleTypeLabel(index + 1)} disabled={!!active}
           value={active?.role ?? role} onChange={(e) => choose(e.target.value)}>
-          {SECTION_PRESENTATIONS.map((value) => <option key={value} value={value}>{t.roles[value]}</option>)}
+          {allowedRoles.map((value) => <option key={value} value={value}>{t.roles[value]}</option>)}
         </select>
       </label>
       {!active ? <button type="button" className="btn btn-secondary btn-small"
         aria-label={t.editModuleLabel(index + 1)} onClick={() => open(role)}>{t.editModule}</button> : null}
-    </div>
-    {!active && role === "card-grid" ? <label className="field">
+    </div> : null}
+    {enabled && !active && role === "card-grid" ? <label className="field">
       <span>{t.cardColumns}</span>
       <select aria-label={t.cardColumnsLabel(index + 1)} value={section.cardColumns ?? "auto"} onChange={(e) => {
         const value = Number(e.target.value);
