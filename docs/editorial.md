@@ -180,9 +180,9 @@ and bounded text/diagrams. Its only body lives in the tree; the local NoteStruct
 shell derives title/date/summary and has empty sections. Local drafts and
 library backups preserve native content and regenerate derived metadata when
 reading. Native content is locked to editorial presentation; the E4 editor
-remains available for unconverted notes. E5 exposes root ordering and validated
-JSON editing (including insertion, deletion and nested content), not a complete
-native visual block inspector. No automatic lossy reverse conversion.
+remains available for unconverted notes. E6-B replaces E5's temporary JSON editing
+and root list with direct content editing on the poster. The validated Agent JSON
+export and v2 publishing contract remain. No automatic lossy reverse conversion.
 
 Agent publication uses a separate HTTP contract:
 - POST /api/v2/notes/validate, POST /api/v2/notes, schemaVersion: 2, document.
@@ -237,13 +237,15 @@ CI must run normally (public repository); do not auto-merge.
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
 | E6-A | Six complete print themes + Custom; shared palette, type, flow, thumbnail picker | Instant content-preserving switch, Classic/Custom compatibility, v1/v2 schema, draft/library/backup/publication and export |
-| E6-B | Native visual block inspector and tree/canvas selection | Add/remove/duplicate/reorder/fold, keyboard and drag, nested columns, all fields, undo/redo, desktop/mobile and advanced JSON |
-| E6-C | Native bar/column, line/area, pie/donut and table | Strict bounded series/labels/units/legend/source, lightweight deterministic SVG, accessible description and editing/export |
-| E6-D | Timeline, flow, mind map and hierarchy | Bounded nodes/edges, deterministic layout, long labels, collision/edge handling, accessible mobile rendering; no arbitrary coordinates or markup from AI |
-| E6-E | Native AI poster generation 2.0 | Generate the single EditorialDocument using source-grounded selection, schema/runtime checks, bounded repair, prose fallback, no invented numeric/quote/date/causal claims; latency/token budgets |
-| E6-F | Visual, compatibility and performance governance | Fixed zh/en corpus across themes/modules, sizes, PNG/JPEG, font weights, iOS/Android/desktop, memory/build budgets, complete draft/library/backup/gallery/Agent round trips |
+| E6-B | Lightweight native content editing | Preview selection, common content fields, add/copy/delete/move, ratio, undo/redo, mobile, export; no module tree or JSON editor |
+| E6-C | Paused; reassess need for chart/table modules | No implementation until a clear creation need is established |
+| E6-D | Paused; reassess need for timelines, flows and graphs | No implementation until a clear creation need is established |
+| E6-E | AI-first content composition | Single validated EditorialDocument, source fidelity, bounded repair and automatic layout; no new manual editor |
+| E6-F | Visual quality, performance, mobile and creation efficiency | Theme/module corpus, export fidelity, device usability, memory/build budgets and compatibility |
 
-All future native modules must update the shared type, runtime validator,
+InkScribe is a small, fast, beautiful AI knowledge visualization tool, not a professional layout or general graphics editor. Prefer input → AI composition → light adjustments → export. Do not start E6-C/D until re-evaluated.
+
+If future native modules are justified, they must update the shared type, runtime validator,
 JSON Schema/OpenAPI, editor, renderer, persistence, escaped SSR and export tests
 together. Editorial and future Infographic share one ordered content engine;
 Notebook's four existing layouts and v1/v2/legacy links remain supported.
@@ -273,8 +275,8 @@ are not overwritten when selecting a theme.
 `shared/editorial-theme.ts` holds trusted palette, font roles/weights, title and
 section ratios, card/rule geometry and six categorical chart colors per theme.
 `editorialThemeVariables` maps these into one stylesheet contract for NotePage
-and schematic picker previews. Chart colors are reserved for E6-C; no chart
-module is introduced yet. No remote assets, new fonts or dependencies.
+and schematic picker previews. Chart colors are reserved for possible future use; no chart
+module is introduced. No remote assets, new fonts or dependencies.
 Preview, fit, PNG/JPEG export, clipboard, sharing and published viewer retain
 the existing NotePage/resolveCanvasAppearance path and real loaded print fonts.
 The picker uses native radio inputs; it works on the existing mobile panel and
@@ -293,3 +295,28 @@ draft/library backup round trips, a dark-theme v2 publication/read and browser
 switching with the same module tree, preview captures and dark PNG export.
 Pixel-level visual baselines and cross-browser/device acceptance are E6-F work;
 schematic selector thumbnails are not full document image previews.
+
+## E6-B lightweight native content editing
+
+Click a block in the poster to open Content, or use the single content picker.
+Only the selected block's main content is editable: title, body, card titles and
+bodies, metric labels/values, quote/source or column ratio. Existing title
+emphasis is retained when its unique phrase survives a title edit. Other authored
+metadata, nested leaves, diagrams and rendering remain intact. Existing cards
+and metrics retain their item counts. Valid changes are saved immediately; edits
+that exceed document limits are rejected. Existing bounded history groups one
+field focus session into one undo step and supports undo and redo. Add common modules at the end; copy,
+delete and move the selected block among immediate siblings. The hero stays first
+and each column retains at least one leaf. Clicking a leaf edits it directly;
+the column group itself exposes only its ratio.
+
+There is no recursive tree UI, drag sorting, generic property editor, diagram
+template/primitive editor or in-app native JSON editor. Existing diagrams and
+uneditable metadata still render, persist and export without conversion.
+Notebook diagram authoring and E4 editing, E6-A themes, automatic layout,
+drafts, library, sharing, v1/v2 validation and the downloadable Agent publication
+request retain their existing contracts. The editing outline is excluded from
+export. No schema, dependency or database change.
+
+E6-C and E6-D are paused. E6-E prioritizes smarter automatic composition; E6-F
+prioritizes visual quality, performance, mobile usability and fast creation.

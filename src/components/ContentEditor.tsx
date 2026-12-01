@@ -99,7 +99,7 @@ function DiagramQuickInsert() {
 }
 
 /** 结构化编辑：直接修改画布使用的 NoteStructure，便于修正 AI 的遗漏或措辞。 */
-export function ContentEditor() {
+export function ContentEditor({ selectedId, onSelect }: { selectedId?: string; onSelect: (id: string) => void }) {
   const note = useNoteStore((s) => s.note);
   const editorial = useNoteStore((s) => s.settings.layout === "editorial");
   const noteSerial = useNoteStore((s) => s.noteSerial);
@@ -111,7 +111,7 @@ export function ContentEditor() {
     section: NoteSection; diagrams: NoteStructure["diagrams"];
   } | null>(null);
   if (!note) return null;
-  if (note.editorialDocument) return <NativeEditorialEditor key={JSON.stringify(note.editorialDocument)} note={note} />;
+  if (note.editorialDocument) return <NativeEditorialEditor key={noteSerial} note={note} selectedId={selectedId} onSelect={onSelect} />;
 
   const patch = (p: Partial<NoteStructure>) => updateNote((n) => {
     const next = { ...n, ...p };

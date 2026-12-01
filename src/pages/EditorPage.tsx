@@ -30,6 +30,9 @@ export function EditorPage({ config, headerActions, onToast }: {
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<TabId>("style");
+  const noteSerial = useNoteStore(s => s.noteSerial);
+  const [selection, setSelection] = useState<{ id: string; serial: number } | null>(null);
+  const selectNative = (id: string) => setSelection({ id, serial: useNoteStore.getState().noteSerial });
   const [fit, setFit] = useState<NoteFitState | null>(null);
   const [inputOpen, setInputOpen] = useState(false);
   const [pageDrop, setPageDrop] = useState(false);
@@ -88,6 +91,14 @@ export function EditorPage({ config, headerActions, onToast }: {
   return (
     <main
       className="app-main"
+      onClick={(event) => {
+        if (!useNoteStore.getState().note?.editorialDocument) return;
+        const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-editorial-id]") : null;
+        if (!target?.dataset.editorialId || !pageRef.current?.contains(target)) return;
+        selectNative(target.dataset.editorialId);
+        setTab("content");
+        if (window.matchMedia("(max-width: 900px)").matches) requestAnimationFrame(() => window.document.getElementById("tab-content")?.scrollIntoView({ block: "start" }));
+      }}
       onDragEnter={(event) => {
         // 弹窗打开时由弹窗自己接收文件
         if (inputOpen || !isFileDrag(event)) return;
@@ -124,7 +135,7 @@ export function EditorPage({ config, headerActions, onToast }: {
         <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === "style" ? <StylePanel doodleEnabled={config.doodleEnabled} onRequestAiDoodle={() => void requestMainDoodle()} /> : null}
           {tab === "stickers" ? <StickerPanel doodleEnabled={config.doodleEnabled} /> : null}
-          {tab === "content" ? <ContentEditor /> : null}
+          {tab === "content" ? <ContentEditor selectedId={selection?.serial === noteSerial ? selection.id : undefined} onSelect={selectNative} /> : null}
           {tab === "export" ? <ExportPanel pageRef={pageRef} fit={fit} /> : null}
         </div>
       </aside>
