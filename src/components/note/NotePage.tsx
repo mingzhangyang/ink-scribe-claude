@@ -5,7 +5,7 @@ import type { DiagramBlock } from "../../../shared/diagram.ts";
 import type { NoteStructure } from "../../../shared/note.ts";
 import { TEMPLATE_DEFAULT_THEME } from "../../../shared/themes.ts";
 import { ACCENTS, byId, highlightColors, PAGE_SIZES, PAGE_WIDTH } from "../../config/appearance.ts";
-import { resolveCanvasAppearance } from "../../../shared/editorial-theme.ts";
+import { editorialThemeVariables, resolveCanvasAppearance } from "../../../shared/editorial-theme.ts";
 import { builtinDoodle } from "../../doodles/library.ts";
 import type { Settings } from "../../state/store.ts";
 import { StickerLayer } from "../../stickers/StickerLayer.tsx";
@@ -93,6 +93,7 @@ export const NotePage = forwardRef<HTMLDivElement, Props>(function NotePage(
     width: PAGE_WIDTH,
     height: height ?? undefined,
     minHeight,
+    ...(canvas.editorialTheme ? editorialThemeVariables(canvas.editorialTheme) : {}),
     "--paper": canvas.background,
     "--paper-line": canvas.paperLine,
     "--ink": canvas.ink,

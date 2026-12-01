@@ -195,9 +195,10 @@ export const zh = {
   style: {
     layout: "版式",
     editorialTheme: "杂志主题",
-    editorialThemes: { classic: "复古杂志", custom: "自定义纸墨" },
-    editorialThemeHint: "复古主题采用暖白、深墨、陶橙和雾蓝；自定义保留原有纸墨选择。",
-    editorialTypography: "印刷字体：Noto Serif SC（宋体标题、正文）与 Noto Sans SC（黑体眉题、标签）；切回手写版式可继续使用原来的字体。",
+    editorialThemes: { classic: "复古杂志", modern: "现代极简", academic: "学术期刊", oriental: "东方美学", technology: "科技深色", knowledge: "知识卡片", custom: "自定义纸墨" },
+    editorialThemeHints: { classic: "暖白纸墨 · 复古印刷", modern: "克制留白 · 无衬线", academic: "紧凑版心 · 双线刊头", oriental: "素纸朱印 · 舒展留白", technology: "深色画布 · 冷光线框", knowledge: "圆角卡片 · 清晰层次", custom: "保留自选纸张与墨色" },
+    editorialThemeHint: "即时切换字体、色板和排版风格，不改变内容，也不调用 AI。",
+    editorialTypography: "主题使用本地 Noto Serif SC（宋体）与 Noto Sans SC（黑体）的真实字重；切回手写版式可继续使用原来的字体。",
     editorialDecorationVariation: "插图与装饰手写感",
     paper: "纸张",
     pageSize: "页面尺寸",
