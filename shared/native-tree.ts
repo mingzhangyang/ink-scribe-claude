@@ -6,6 +6,7 @@ export function listAt(doc: EditorialDocument, location: Location): EditorialBlo
   return parent?.type === "columns" ? parent.columns[location.column ?? 0] : [];
 }
 export function editList(doc: EditorialDocument, location: Location, edit: (blocks: EditorialBlock[]) => EditorialBlock[]): EditorialDocument {
+  if (location.parent && !doc.blocks.some(b => b.id === location.parent && b.type === "columns")) return doc;
   const next = !location.parent ? { ...doc, blocks: edit(doc.blocks) } : { ...doc, blocks: doc.blocks.map(b => {
     if (b.id !== location.parent || b.type !== "columns") return b;
     const columns = [...b.columns] as typeof b.columns;
@@ -16,7 +17,7 @@ export function editList(doc: EditorialDocument, location: Location, edit: (bloc
 }
 export function freshId(doc: EditorialDocument): string {
   const ids = new Set(doc.blocks.flatMap(b => b.type === "columns" ? [b.id, ...b.columns.flat().map(c => c.id)] : [b.id]));
-  let i = 1; while (ids.has("block-" + i)) i++;
+  let i = 1; while ([...ids].some(id => id === "block-" + i || id.startsWith("block-" + i + "-"))) i++;
   return "block-" + i;
 }
 export function reorder(doc: EditorialDocument, location: Location, from: string, to: string): EditorialDocument {

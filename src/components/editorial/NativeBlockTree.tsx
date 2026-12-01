@@ -9,13 +9,22 @@ const optional: Record<string, Record<string, Value>> = {
   hero:{eyebrow:"",subtitle:"",date:""}, "section-header":{number:"",eyebrow:""}, paragraph:{highlights:[]},
   "card-grid":{title:""}, callout:{title:"",tone:"neutral"}, quote:{attribution:""},
 };
+function editable(b: EditorialBlock): Value {
+  const v = structuredClone(b) as unknown as Record<string, Value>;
+  if (b.type==="columns") delete v.columns;
+  if (b.type==="hero") v.title=b.title.map(run=>({tone:"ink",...run}));
+  if (b.type==="card-grid"||b.type==="steps"||b.type==="comparison") v.items=b.items.map(item=>({eyebrow:"",...item}));
+  if (b.type==="metrics") v.items=b.items.map(item=>({detail:"",...item}));
+  if (b.type==="diagram") v.diagram={caption:"",handDrawn:false,jitterPx:0,...b.diagram} as unknown as Value;
+  return {...optional[b.type],...v};
+}
 function Fields({ value, change, name, zh }: { value: Value; change: (v: Value) => void; name: string; zh: boolean }) {
   if (Array.isArray(value)) return <fieldset className="field"><legend>{name}</legend>
     {value.map((v,i)=><div key={i}><Fields value={v} name={name+" "+(i+1)} zh={zh} change={next=>change(value.map((x,j)=>j===i?next:x))}/>
-      <button type="button" disabled={value.length<=1} onClick={()=>change(value.filter((_,j)=>i!==j))}>{zh?"移除":"Remove"}</button></div>)}
-    <button type="button" onClick={()=>change([...value, value.length?structuredClone(value[value.length-1]):""])}>{zh?"添加项目":"Add item"}</button></fieldset>;
-  if (typeof value==="object") return <>{Object.entries(value).filter(([k])=>k!=="id"&&k!=="type"&&v!==undefined).map(([k,v])=><Fields key={k} name={k} value={v} zh={zh} change={next=>change({...value,[k]:next})}/>)}</>;
-  const choices: Record<string, Value[]> = {ratio:["equal","1:2","2:1"],tone:["ink","accent","neutral","contrast"],columns:[2,3,4],quadrants:["all","first"],function:["none","linear","quadratic","sine","cosine","exponential","logarithm"]};
+      <button type="button" disabled={name==="comparison-items"||(["at","from","to","center"].includes(name))||value.length<=(name==="highlights"?0:1)} onClick={()=>change(value.filter((_,j)=>i!==j))}>{zh?"移除":"Remove"}</button></div>)}
+    <button type="button" disabled={name==="comparison-items"||["at","from","to","center"].includes(name)} onClick={()=>change([...value, value.length?structuredClone(value[value.length-1]):""])}>{zh?"添加项目":"Add item"}</button></fieldset>;
+  if (typeof value==="object") return <>{Object.entries(value).filter(([k])=>k!=="id"&&k!=="type"&&v!==undefined).map(([k,v])=><Fields key={k} name={k==="items"&&value.type==="comparison"?"comparison-items":k} value={v} zh={zh} change={next=>change({...value,[k]:next})}/>)}</>;
+  const choices: Record<string, Value[]> = {ratio:["equal","1:2","2:1"],tone:name==="tone"&&["ink","accent"].includes(String(value))?["ink","accent"]:["neutral","accent","contrast"],columns:[2,3,4],quadrants:["all","first"],function:["none","linear","quadratic","sine","cosine","exponential","logarithm"]};
   return <label className="field"><span>{name}</span>{choices[name]?<select value={String(value)} onChange={e=>change(typeof value==="number"?Number(e.target.value):e.target.value)}>{choices[name].map(v=><option key={String(v)}>{String(v)}</option>)}</select>:typeof value==="boolean"?<input type="checkbox" checked={value} onChange={e=>change(e.target.checked)}/>:typeof value==="number"?<input type="number" value={value} onChange={e=>change(Number(e.target.value))}/>:<textarea rows={2} value={value} onChange={e=>change(e.target.value)}/>}</label>;
 }
 export function NativeBlockTree({document,commit,disabled}:{document:EditorialDocument;commit:(doc:EditorialDocument)=>void;disabled:boolean}) {
@@ -31,7 +40,7 @@ export function NativeBlockTree({document,commit,disabled}:{document:EditorialDo
   function select(id:string){setSelected(id);setFieldDraft(null);const el=Array.from(window.document.querySelectorAll<HTMLElement>("[data-editorial-id]")).find(e=>e.dataset.editorialId===id);el?.scrollIntoView({block:"nearest"});}
   function renderList(blocks:EditorialBlock[],location:Location){
     return <div className="native-tree-list">{blocks.map((b,i)=><div key={b.id} className="native-tree-node">
-      <div className="native-tree-row" draggable={!disabled&&b.type!=="hero"} onDragStart={e=>{setDrag(b.id);e.dataTransfer.setData("text/plain",b.id);}} onDragEnd={()=>setDrag(null)} onDragOver={e=>{if(drag&&blocks.some(x=>x.id===drag))e.preventDefault();}} onDrop={e=>{e.preventDefault();e.stopPropagation();if(drag&&!disabled)apply(reorder(document,location,drag,b.id));setDrag(null);}}>
+      <div className="native-tree-row" draggable={!disabled&&b.type!=="hero"} onDragStart={e=>{e.stopPropagation();setDrag(b.id);e.dataTransfer.setData("text/plain",b.id);}} onDragEnd={()=>setDrag(null)} onDragOver={e=>{if(drag&&blocks.some(x=>x.id===drag))e.preventDefault();}} onDrop={e=>{e.preventDefault();e.stopPropagation();if(drag&&!disabled)apply(reorder(document,location,drag,b.id));setDrag(null);}}>
         <button type="button" aria-pressed={selected===b.id} onClick={()=>select(b.id)}>{b.type} · {b.id}</button>
         <button type="button" aria-label={zh?"折叠或展开":"Collapse or expand"} aria-expanded={!folded.includes(b.id)} onClick={()=>setFolded(old=>old.includes(b.id)?old.filter(x=>x!==b.id):[...old,b.id])}>{folded.includes(b.id)?"+":"−"}</button>
         <button type="button" aria-label={zh?"上移":"Move up"} disabled={disabled||i===0||b.type==="hero"||blocks[i-1]?.type==="hero"} onClick={()=>apply(reorder(document,location,b.id,blocks[i-1].id))}>↑</button>
@@ -40,7 +49,7 @@ export function NativeBlockTree({document,commit,disabled}:{document:EditorialDo
         <button type="button" disabled={disabled||b.type==="hero"||!!location.parent&&blocks.length===1} onClick={()=>apply(editList(document,location,items=>items.filter(x=>x.id!==b.id)))}>{zh?"删除":"Delete"}</button>
       </div>
       {!folded.includes(b.id)&&selected===b.id&&!disabled?<div className="native-tree-fields">
-        <Fields name={b.type} zh={zh} value={fieldDraft?.original===b?fieldDraft.value:{...optional[b.type],...b,...(b.type==="columns"?{columns:undefined}: {})} as Value} change={value=>setFieldDraft({id:b.id,original:b,value})}/>
+        <Fields name={b.type} zh={zh} value={fieldDraft?.original===b?fieldDraft.value:editable(b)} change={value=>setFieldDraft({id:b.id,original:b,value})}/>
         <button type="button" disabled={fieldDraft?.original!==b} onClick={()=>{if(fieldDraft?.original!==b)return;const next={...b,...fieldDraft.value as object,...(b.type==="columns"?{columns:b.columns}:{})} as EditorialBlock;apply(editList(document,location,items=>items.map(x=>x.id===b.id?next:x)));}}>{zh?"应用字段":"Apply fields"}</button>
       </div>:null}
       {!folded.includes(b.id)&&b.type==="columns"?b.columns.map((col,j)=><section key={j}><small>{zh?"栏":"Column"} {j+1}</small>{renderList(col,{parent:b.id,column:j as 0|1})}</section>):null}
