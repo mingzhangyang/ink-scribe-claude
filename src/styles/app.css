@@ -1885,6 +1885,8 @@ html:has(.sheet[open]) {
   }
 }
 
+.desktop-creation-guide { display: contents; }
+.mobile-creation-guide,
 .mobile-editor-toolbar,
 .mobile-panel-heading {
   display: none;
@@ -1912,6 +1914,22 @@ html:has(.sheet[open]) {
     grid-template-rows: minmax(0, 1fr) minmax(0, 40%) auto;
     grid-template-areas: "workspace" "side" "toolbar";
   }
+
+  .desktop-creation-guide { display: none; }
+  .mobile-creation-guide:has(.creation-guide) {
+    display: block;
+    grid-area: guide;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .mobile-creation-guide .creation-guide { padding: 8px 12px; border: 0; }
+  .mobile-creation-guide .creation-guide .hint { margin-top: 4px; }
+  .app-main:not(.mobile-panel-open):has(.mobile-creation-guide .creation-guide) {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas: "workspace" "guide" "toolbar";
+  }
+  .app-main.mobile-panel-open .mobile-creation-guide { display: none; }
 
   .app:has(> .app-main) .app-header { flex: none; }
   .app-header .input-trigger { display: none; }

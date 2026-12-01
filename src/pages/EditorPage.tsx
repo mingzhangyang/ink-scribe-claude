@@ -233,10 +233,10 @@ export function EditorPage({ config, headerActions, onToast }: {
           <strong>{t.editor.tabs[tab]}</strong>
           <button type="button" className="icon-btn" aria-label={t.input.close} onClick={() => setPanelOpen(false)}>×</button>
         </div>
-        <CreationGuide fit={fit} onCompose={openInput} onExport={() => {
+        <div className="desktop-creation-guide"><CreationGuide fit={fit} onCompose={openInput} onExport={() => {
           openTab("export");
           requestAnimationFrame(() => document.getElementById(window.matchMedia("(max-width: 900px)").matches ? "mobile-tab-export" : "tab-export")?.focus());
-        }} />
+        }} /></div>
         <DraftBar />
         <LibraryBar />
         <div className="tabs" role="tablist">
@@ -262,6 +262,10 @@ export function EditorPage({ config, headerActions, onToast }: {
           {tab === "export" ? <ExportPanel pageRef={pageRef} fit={fit} /> : null}
         </div>
       </aside>
+      <div className="mobile-creation-guide"><CreationGuide fit={fit} onCompose={openInput} onExport={() => {
+          openTab("export");
+          requestAnimationFrame(() => document.getElementById(window.matchMedia("(max-width: 900px)").matches ? "mobile-tab-export" : "tab-export")?.focus());
+        }} /></div>
       <div className="mobile-editor-toolbar" role="group" aria-label={t.editor.panelLabel}>
         <button id="mobile-compose" type="button" aria-haspopup="dialog" onClick={openInput}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L20 8l-4-4Z M13 7l4 4" /></svg>
