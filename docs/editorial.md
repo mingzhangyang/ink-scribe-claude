@@ -109,6 +109,10 @@ Specialized blocks require empty highlights. The renderer does not summarize,
 calculate values, or generate extra words. Metrics are promoted only when each
 label/value pair occurs on an explicit line of the supplied plain source;
 quotes must be a contiguous verbatim excerpt of that plain source.
+Source evidence is checked per line; whitespace is normalized, and only complete
+bold or simple HTML formatting wrappers may be removed. Ambiguous interior
+markup is not evidence: use ordinary prose rather than joining tokens across
+HTML tags or Markdown markers.
 Paraphrases or translated metrics/quotes can remain ordinary text, but must
 not be represented as source-verified metric/quote blocks. The generation
 validator rejects malformed annotations or unsupported source pairs/excerpts;

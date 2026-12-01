@@ -1,6 +1,6 @@
 import { parseContentLines } from "./content.ts";
 import type { NoteSection, NoteStructure } from "./note.ts";
-import { charLength, cleanText } from "./text.ts";
+import { charLength } from "./text.ts";
 
 /**
  * E3 annotations describe the presentation of existing note content. No
@@ -94,6 +94,33 @@ export function composeSection(section: Pick<NoteSection, "content" | "highlight
   return { type: presentation, items };
 }
 
+/** Only unwrap formatting around a complete evidence span. Never remove
+ * interior markup: a tag or emphasis marker can separate tokens or change
+ * their meaning (for example, 1<sup>2</sup> is not 12). */
+function unwrapEvidence(text: string): string {
+  const trimmed = text.trim();
+  const markdown = trimmed.match(/^\*\*([^*]+)\*\*$/);
+  const html = trimmed.match(/^<(b|strong|em|i|p)>([^<>]+)<\/\1>$/i);
+  return (markdown?.[1] ?? html?.[2] ?? trimmed).trim();
+}
+
+function ambiguousMarkup(text: string): boolean {
+  return /<[A-Za-z/!?][^>]*>|\*\*|~~|`/.test(text);
+}
+
+function sourceMetric(text: string): ReturnType<typeof metricPair> {
+  // Also support a bold label that includes its colon, e.g. **Count:** 12.
+  const line = unwrapEvidence(text)
+    .replace(/^\*\*([^*:：]+)([:：])\*\*/, "$1$2")
+    .replace(/^<(b|strong|em|i)>([^<>:：]+)([:：])<\/\1>/i, "$2$3");
+  const fields = pair(line);
+  if (!fields) return null;
+  const label = unwrapEvidence(fields.title);
+  const value = unwrapEvidence(fields.body);
+  if (ambiguousMarkup(label) || ambiguousMarkup(value)) return null;
+  return metricPair(`${label}: ${value}`);
+}
+
 /**
  * Generation-time evidence check for the two high-risk visual roles.
  * A metric's exact label/value pair must be an explicit source line; a
@@ -102,10 +129,13 @@ export function composeSection(section: Pick<NoteSection, "content" | "highlight
  * verify the truth of the user's source.
  */
 export function editorialSourceIssues(note: NoteStructure, source: string): string[] {
-  const plainSource = cleanText(source, charLength(source), { multiline: true });
-  const sourceMetrics = parseContentLines(plainSource).flatMap((line) => {
+  // Normalize whitespace without deleting markup or joining physical lines.
+  const sourceLines = source.replace(/\r\n?/g, "\n").split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim());
+  const quoteLines = sourceLines.map(unwrapEvidence).filter((line) => !ambiguousMarkup(line));
+  const sourceMetrics = parseContentLines(sourceLines.join("\n")).flatMap((line) => {
     if (line.kind !== "text" && line.kind !== "bullet") return [];
-    const item = metricPair(line.text);
+    const item = sourceMetric(line.text);
     return item ? [item] : [];
   });
   const errors: string[] = [];
@@ -115,7 +145,7 @@ export function editorialSourceIssues(note: NoteStructure, source: string): stri
       sourceMetrics.some((original) => original.label === item.label && original.value === item.value))) {
       errors.push("Section " + (index + 1) + ": metrics must copy exact label/value pairs from explicit source lines. Use ordinary prose if unavailable.");
     }
-    if (composition?.type === "quote" && !plainSource.includes(composition.text)) {
+    if (composition?.type === "quote" && !quoteLines.some((line) => line.includes(composition.text))) {
       errors.push("Section " + (index + 1) + ": quote must be a verbatim source excerpt. Use ordinary prose for paraphrases or translations.");
     }
   });

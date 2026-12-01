@@ -118,6 +118,33 @@ describe("POST /api/structure", () => {
     }
   });
 
+  it.each([
+    { text: "参与者：1<br>2\n完成率：90%", content: "参与者：12\n完成率：90%", presentation: "metrics" },
+    { text: "参与者：1<sup>2</sup>\n完成率：90%", content: "参与者：12\n完成率：90%", presentation: "metrics" },
+    { text: "参与者：1**2**\n完成率：90%", content: "参与者：12\n完成率：90%", presentation: "metrics" },
+    { text: "以原文<br>为依据。", content: "以原文为依据。", presentation: "quote" },
+  ])("rejects editorial evidence synthesized across markup: $text", async ({ text, content, presentation }) => {
+    const output = { ...goodNote, sections: [{ content, presentation, highlights: [] }] };
+    const env = makeEnv(async () => ({ response: output }));
+    const result = await call(post("/api/structure", { text, style: "editorial" }), env);
+    expect(result.response.status).toBe(502);
+    expect(result.body.error.code).toBe("AI_OUTPUT_INVALID");
+    expect((env.AI.run as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
+  });
+
+  it("accepts complete formatted metric fields and quotations", async () => {
+    const text = "**参与者：** **12**\n完成率：<strong>90%</strong>\n<em>以原文为依据。</em>";
+    const sections = [
+      { content: "参与者：12\n完成率：90%", highlights: [], presentation: "metrics" },
+      { content: "以原文为依据。", highlights: [], presentation: "quote" },
+    ];
+    const env = makeEnv(async () => ({ response: { ...goodNote, sections } }));
+    const result = await call(post("/api/structure", { text, style: "editorial" }), env);
+    expect(result.response.status).toBe(200);
+    expect(result.body.note.sections).toEqual(sections);
+    expect(result.body.meta.attempts).toBe(1);
+  });
+
   it("does not enable editorial hints for ordinary notebook requests", async () => {
     const output = { ...goodNote, titleAccent: "标题", sections: [{ content: "原文段落", highlights: [], presentation: "callout" }] };
     const env = makeEnv(async () => ({ response: output }));
