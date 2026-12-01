@@ -1,5 +1,5 @@
 import { parseContentLines, splitHighlights } from "./content.ts";
-import { composeSection, EDITORIAL_ANNOTATION_WARNING, isSectionPresentation, SECTION_PRESENTATIONS, validTitleAccent, type SectionPresentation } from "./editorial-composition.ts";
+import { composeSection, EDITORIAL_ANNOTATION_WARNING, isSectionPresentation, isCardColumns, SECTION_PRESENTATIONS, validTitleAccent, type CardColumns, type SectionPresentation } from "./editorial-composition.ts";
 import { normalizeDoodleSpec, type DoodleSpec, type NormalizeResult } from "./doodle.ts";
 import { validDiagramBlocks, type DiagramBlock } from "./diagram.ts";
 import { cleanText, detectLanguage } from "./text.ts";
@@ -16,6 +16,8 @@ export type NoteSection = {
   highlights: string[];
   /** Optional E3 layout annotation; ordinary notebook layouts ignore it. */
   presentation?: SectionPresentation;
+  /** E4 explicit card grid width; omitted means automatic. */
+  cardColumns?: CardColumns;
   /** Editor-only raw field, preserved by local drafts; publishing normalization ignores it. */
   highlightInput?: string;
 };
@@ -130,6 +132,10 @@ function normalizeSection(item: unknown, warnings: string[]): NoteSection | unde
   if (item.presentation !== undefined) {
     if (isSectionPresentation(item.presentation) && composeSection(section, item.presentation)) section.presentation = item.presentation;
     else warnings.push(EDITORIAL_ANNOTATION_WARNING + ": invalid section presentation");
+  }
+  if (item.cardColumns !== undefined) {
+    if (section.presentation === "card-grid" && isCardColumns(item.cardColumns)) section.cardColumns = item.cardColumns;
+    else warnings.push(EDITORIAL_ANNOTATION_WARNING + ": invalid card columns");
   }
   return section;
 }

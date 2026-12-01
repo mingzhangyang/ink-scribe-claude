@@ -4,7 +4,7 @@ import { DEFAULT_EDITORIAL_THEME, EDITORIAL_THEMES } from "./editorial-theme.ts"
 import { DOODLE_FILLS, DOODLE_LIMITS, DOODLE_STROKES, type DoodleSpec } from "./doodle.ts";
 import { DIAGRAM_LIMITS, SHORT_FORCE_CALLOUT, matchesNumberIncrement, validDiagramPrimitive, type DiagramBlock } from "./diagram.ts";
 import { NOTE_LIMITS, type NoteStructure } from "./note.ts";
-import { composeSection, SECTION_PRESENTATIONS, validTitleAccent } from "./editorial-composition.ts";
+import { composeSection, isCardColumns, SECTION_PRESENTATIONS, validTitleAccent } from "./editorial-composition.ts";
 import { STYLES, TEMPLATES, type Template } from "./options.ts";
 import type { Settings } from "./settings.ts";
 import { MAX_STICKERS, MAX_STICKER_Y, STICKER_TYPES, STICKER_VARIANTS, type StickerItem } from "./stickers.ts";
@@ -154,6 +154,7 @@ const noteSchema = object({
     items: object({
       heading: plainText(NOTE_LIMITS.heading, 1),
       content: plainText(NOTE_LIMITS.content, 1, true),
+      cardColumns: { type: "integer", minimum: 2, maximum: 4, description: "Optional explicit grid width (2–4), only for card-grid presentation. Omit for automatic width." },
       presentation: { ...choices(SECTION_PRESENTATIONS), description: "Optional editorial layout. columns/intro: two paragraphs separated by a blank line; card-grid/comparison: 2–8/2 label: body lines; steps: sequential numbered label: body lines; metrics: 2–4 label: compact numeric value lines; callout/quote: one plain line. Specialized roles require empty highlights. Verify facts before publishing." },
       highlights: { type: "array", maxItems: NOTE_LIMITS.maxHighlights, items: plainText(NOTE_LIMITS.highlight, 1),
         description: "Distinct phrases that each retain at least one non-overlapping match within a rendered content line after list markers are removed (Unicode case-insensitive). Earlier highlights take precedence over later overlapping matches." },
@@ -353,6 +354,8 @@ function checkNote(note: NoteStructure, path: string, issues: ValidationIssue[])
   if (note.titleAccent !== undefined && !validTitleAccent(note.title, note.titleAccent))
     issue(issues, path + ".titleAccent", "INVALID_EDITORIAL_PRESENTATION", "Use an exact unique substring of title, not the whole title.");
   note.sections.forEach((section, index) => {
+    if (section.cardColumns !== undefined && (section.presentation !== "card-grid" || !isCardColumns(section.cardColumns)))
+      issue(issues, path + ".sections[" + index + "].cardColumns", "INVALID_EDITORIAL_PRESENTATION", "Use 2, 3 or 4 columns only with card-grid presentation.");
     if (section.presentation !== undefined && !composeSection(section, section.presentation))
       issue(issues, path + ".sections[" + index + "].presentation", "INVALID_EDITORIAL_PRESENTATION", "Content must match the selected module format; use paragraph to preserve arbitrary content and inline highlights.");
     const lines = parseContentLines(section.content).flatMap((line) => line.kind === "gap" ? [] : [line.text]);

@@ -1232,6 +1232,34 @@ input[type="range"] {
   line-height: 1.6;
 }
 
+/* E4 editor chrome stays outside the exportable note canvas. */
+.editorial-module-controls, .editorial-title-control, .module-draft,
+.module-item-fields, .module-column-fields {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+}
+.module-selector {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.module-selector > .field { flex: 1; min-width: 0; }
+.module-selector > button { flex: none; }
+.module-draft, .module-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--field-bg);
+  min-width: 0;
+}
+.module-item { display: flex; flex-direction: column; gap: 6px; }
+.module-item-head { display: flex; align-items: center; gap: 4px; }
+.module-item-head > span { flex: 1; font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
+.module-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.editorial-title-control { padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+
 .section-remove-confirmation {
   display: flex;
   flex-wrap: wrap;

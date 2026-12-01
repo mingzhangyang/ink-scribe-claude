@@ -1,4 +1,4 @@
-import { composeSection, isSectionPresentation, validTitleAccent } from "./editorial-composition.ts";
+import { composeSection, isCardColumns, isSectionPresentation, validTitleAccent } from "./editorial-composition.ts";
 import { normalizeDoodleSpec, type DoodleSpec } from "./doodle.ts";
 import { validDiagramBlocks } from "./diagram.ts";
 import type { NoteStructure } from "./note.ts";
@@ -60,7 +60,7 @@ export function readDocument(value: unknown): NoteDocument {
         const section = { content: s.content, highlights: s.highlights, ...(s.heading !== undefined ? { heading: s.heading } : {}),
           ...(s.highlightInput !== undefined ? { highlightInput: s.highlightInput } : {}) };
         return isSectionPresentation(s.presentation) && composeSection(section, s.presentation)
-          ? { ...section, presentation: s.presentation } : section;
+          ? { ...section, presentation: s.presentation, ...(s.presentation === "card-grid" && isCardColumns(s.cardColumns) ? { cardColumns: s.cardColumns } : {}) } : section;
       }),
     };
   }

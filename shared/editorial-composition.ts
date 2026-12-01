@@ -12,6 +12,8 @@ export const SECTION_PRESENTATIONS = [
   "card-grid", "steps", "metrics", "comparison", "callout", "quote",
 ] as const;
 export type SectionPresentation = (typeof SECTION_PRESENTATIONS)[number];
+export type CardColumns = 2 | 3 | 4;
+export function isCardColumns(value: unknown): value is CardColumns { return value === 2 || value === 3 || value === 4; }
 export const EDITORIAL_ANNOTATION_WARNING = "EDITORIAL_PRESENTATION_INVALID";
 
 export type LabelBody = { title: string; body: string };
@@ -155,5 +157,5 @@ export function editorialSourceIssues(note: NoteStructure, source: string): stri
 /** Non-editorial generation must not inherit layout directives from model output. */
 export function stripEditorialAnnotations(note: NoteStructure): NoteStructure {
   const { titleAccent: _accent, ...base } = note;
-  return { ...base, sections: note.sections.map(({ presentation: _presentation, ...section }) => section) };
+  return { ...base, sections: note.sections.map(({ presentation: _presentation, cardColumns: _columns, ...section }) => section) };
 }

@@ -138,8 +138,39 @@ verbatim quotes, malformed annotations, model repair/rejection, legacy
 compatibility, draft and publication contracts, client validation, and a mocked
 browser generation-to-PNG-and-edit flow.
 
+## E4 interactive module authoring
+
+In the Content tab of an editorial note, each section is a module. Choose any
+of the eleven E3 roles. Compatible role and ratio changes take effect
+immediately; incompatible conversions open an explicit editing transaction
+with the original text intact. Edit module exposes separate fields for
+left/right column content, card/step/comparison titles and bodies, and metric
+labels/values. Item order and count are editable within the existing bounds.
+Apply validates the entire resulting section; Cancel preserves the original.
+Unapplied fields are temporary and are discarded on leaving the editor or
+replacing/reordering the edited section. No incomplete structured transaction
+is saved or exported.
+
+A new module can be inserted after any section or appended, within the existing
+six-section limit. Move and delete operate on the section and its attached
+diagrams; editorial deletion requires confirmation. The title accent is
+editable. Card grids accept automatic width or explicit 2/3/4 columns via
+the additive optional cardColumns field. The existing note format is the
+only persisted body; valid annotations survive local draft/library and v1
+publication validation. Manual metric and quotation editing is deliberately
+not claimed to be source-verified. Review the values before using them.
+
+Raw body/highlight editing still clears the specialized annotation and its
+grid width, as in E3. The structured editor does not silently remove inline
+highlights to force an incompatible module. Existing diagrams, note fitting,
+other layouts, local generation and export pipeline remain in place.
+
+Scope: this is an editable structured flow, not a free-positioning canvas.
+The hero, cue cards and summary use their existing fields; the six-section
+limit and the fixed set of presentations remain. Full arbitrary native block
+storage, drag-and-drop canvas authoring and native publication are future work.
+
 ## Follow-up stages
 
-E4: block editing/reordering and native layout controls; E5: native document
-persistence, publishing, migration, gallery, agent schema; E6: additional
-themes/infographics.
+E5: native document persistence, publishing, migration, gallery, agent schema;
+E6: additional themes/infographics.
