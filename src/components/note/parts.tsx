@@ -18,6 +18,7 @@ export type LayoutProps = {
   labels: Labels;
   seed: number;
   naturalness: number;
+  decorationNaturalness?: number;
   doodle: DoodleSpec | null;
 };
 

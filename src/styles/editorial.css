@@ -1,5 +1,5 @@
-/* Editorial print system. The 840px internal artboard scales as a whole.
-   No viewport-dependent breakpoints or handwritten glyph jitter. */
+/* Editorial layout. The 840px internal artboard scales as a whole.
+   Typography and palette come from the shared canvas appearance. */
 .note-page.layout-editorial {
   --editorial-serif: "Noto Serif SC Variable", serif;
   --editorial-sans: "Noto Sans SC Variable", sans-serif;
@@ -13,17 +13,6 @@
   --doodle-accent: var(--editorial-accent);
   padding: var(--editorial-page-padding, 38px 42px 36px);
 }
-.note-page.layout-editorial[data-editorial-theme]:not([data-editorial-theme="custom"]) {
-  background-image: none;
-}
-.note-page.layout-editorial[data-editorial-theme="classic"] {
-  --editorial-surface: #fffefb;
-  --editorial-warm: #f4e9d8;
-  --editorial-cool: #e9eff2;
-  --editorial-rule: #ddd4c5;
-  --editorial-muted: #706459;
-}
-
 .editorial-document {
   font-family: var(--editorial-body, var(--editorial-serif, "Noto Serif SC Variable", serif));
   font-weight: 400;
@@ -198,45 +187,44 @@
 
 /* Compact schematic thumbnails: the palette, type, rules and card treatments
    come from the artboard's theme registry, not separate image assets. */
-.editorial-theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.editorial-theme-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .editorial-theme-choice {
   position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0;
-  padding: 8px; border: 1px solid var(--border); border-radius: 8px;
-  cursor: pointer; text-align: left; overflow-wrap: anywhere;
+  padding: 4px; border: 1px solid var(--border); border-radius: 6px;
+  cursor: pointer; text-align: center; overflow-wrap: anywhere;
 }
 .editorial-theme-choice input[type="radio"] {
   position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer;
 }
 .editorial-theme-choice.is-active { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 .editorial-theme-choice:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
-.editorial-theme-choice strong { font-size: 13px; }
-.editorial-theme-choice small { color: var(--muted); font-size: 11px; line-height: 1.35; }
+.editorial-theme-choice strong { font-size: 11px; line-height: 1.25; }
 .editorial-theme-thumb {
   --ink-faint: color-mix(in srgb, var(--ink) 22%, transparent);
-  display: grid; align-content: space-between; gap: 4px; height: 84px;
+  display: grid; align-content: space-between; gap: 2px; height: 48px;
   background: var(--paper); color: var(--ink); border: 1px solid var(--editorial-rule);
-  padding: 7px 9px; border-radius: 3px; overflow: hidden; font-size: 10px;
+  padding: 3px 4px; border-radius: 3px; overflow: hidden; font-size: 9px;
 }
 .editorial-theme-thumb-hero {
-  display: block; font-family: var(--editorial-display); font-size: 18px; font-weight: var(--editorial-title-weight);
+  display: block; font-family: var(--editorial-display); font-size: 12px; font-weight: var(--editorial-title-weight);
   line-height: 1; letter-spacing: var(--editorial-title-spacing); text-align: var(--editorial-hero-align);
-  border-bottom: var(--editorial-hero-rule); padding-bottom: 3px;
+  border-bottom: var(--editorial-hero-rule); padding-bottom: 1px;
 }
 .editorial-theme-thumb-hero i {
-  display: block; width: 26%; height: 2px; margin: 0 auto 3px 0; background: var(--editorial-accent);
+  display: block; width: 26%; height: 1px; margin: 0 auto 1px 0; background: var(--editorial-accent);
 }
 .editorial-theme-thumb-section {
-  height: 5px; border-bottom: var(--editorial-section-rule); border-left: var(--editorial-section-leading);
+  height: 3px; border-bottom: var(--editorial-section-rule); border-left: var(--editorial-section-leading);
   background: linear-gradient(to right, var(--editorial-accent) 38%, transparent 38%);
 }
 .editorial-theme-thumb-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .editorial-theme-thumb-cards i {
-  display: block; height: 18px; border: 1px solid var(--editorial-rule);
+  display: block; height: 9px; border: 1px solid var(--editorial-rule);
   border-top: var(--editorial-card-top); border-radius: var(--editorial-card-radius);
   background: var(--editorial-surface); box-shadow: var(--editorial-card-shadow);
 }
 .editorial-theme-thumb-cards i + i { border-top-color: var(--editorial-secondary); }
-.editorial-theme-thumb-panel { height: 9px; background: var(--editorial-contrast-bg); border-radius: var(--editorial-panel-radius); }
+.editorial-theme-thumb-panel { height: 4px; background: var(--editorial-contrast-bg); border-radius: var(--editorial-panel-radius); }
 
 .native-fields, .native-item { display: grid; gap: 6px; min-width: 0; }
 .native-editorial-controls select { min-width: 0; max-width: 100%; }

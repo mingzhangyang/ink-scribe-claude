@@ -119,8 +119,12 @@ function tag(element: HTMLElement, base: number, compensation: number): void {
 
 type ProbeRow = { size: number; count: number; row: HTMLElement; marker: HTMLElement };
 
+function usesFontRoles(snapshot: HTMLElement): boolean {
+  return snapshot.classList.contains("layout-editorial") || snapshot.dataset.typography === "mixed" || snapshot.dataset.typography === "print";
+}
+
 function buildProbe(snapshot: HTMLElement, groups: TextGroup[], sizes: number[], compensation: DriftBySize): { container: HTMLElement; rows: ProbeRow[] } {
-  const editorial = snapshot.classList.contains("layout-editorial");
+  const editorial = usesFontRoles(snapshot);
   const characters = graphemes(editorial ? groups.map((group) => group.element.textContent ?? "").join("") : snapshot.textContent ?? "")
     .filter((character) => /\S/.test(character));
   const perCharacter = editorial ? groups.some((group) => group.element.querySelector(".j")) : snapshot.querySelector(".j") !== null;
@@ -217,7 +221,7 @@ async function probeDrift(snapshot: HTMLElement, groups: TextGroup[], sizes: num
 export async function correctTextDrift(snapshot: HTMLElement, fontCss: string): Promise<boolean> {
   const groups = textGroups(snapshot);
   if (!groups.length || !(snapshot.textContent ?? "").trim()) return false;
-  if (!snapshot.classList.contains("layout-editorial")) return correctGroupDrift(snapshot, groups, fontCss);
+  if (!usesFontRoles(snapshot)) return correctGroupDrift(snapshot, groups, fontCss);
 
   // Serif body text, bold display type, and sans labels cannot share a drift
   // estimate. Probe each actual typography role, keeping legacy behavior intact.

@@ -21,8 +21,8 @@ function Card({ card, number }: { card: EditorialCard; number?: number }) {
 
 /** Deterministic flow renderer; accepts only the typed, validated content contract.
  * The surrounding canvas owns page size, paper, fonts, fit and export. */
-export function EditorialDocumentView({ document, seed, footer }: {
-  document: EditorialDocument; seed: number; footer?: ReactNode;
+export function EditorialDocumentView({ document, seed, naturalness = 0, footer }: {
+  document: EditorialDocument; seed: number; naturalness?: number; footer?: ReactNode;
 }) {
   // Highlight palette slots follow reading order, including in column groups.
   const offsets = new Map<string, number>();
@@ -59,7 +59,7 @@ export function EditorialDocumentView({ document, seed, footer }: {
         </h2>;
         break;
       case "paragraph":
-        content = <HandContent text={block.text} highlights={block.highlights} colorOffset={offsets.get(block.id)} seed={blockSeed} naturalness={0} />;
+        content = <HandContent text={block.text} highlights={block.highlights} colorOffset={offsets.get(block.id)} seed={blockSeed} naturalness={naturalness} />;
         break;
       case "columns":
         content = <div className={"editorial-columns editorial-ratio-" + block.ratio.replace(":", "-")}>

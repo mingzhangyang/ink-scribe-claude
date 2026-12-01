@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { STYLES } from "../../shared/options.ts";
-import { EDITORIAL_THEMES, editorialThemeVariables, resolveCanvasAppearance } from "../../shared/editorial-theme.ts";
+import { CANVAS_THEMES, DEFAULT_EDITORIAL_THEME, TYPOGRAPHY_MODES, editorialThemeVariables, resolveCanvasAppearance, selectedCanvasTheme, type TypographyMode } from "../../shared/editorial-theme.ts";
 import { DOODLE_THEMES, type DoodleTheme } from "../../shared/themes.ts";
 import { ACCENTS, EN_FONTS, INKS, PAGE_SIZES, PAPERS, ZH_FONTS, type EnFontId, type PageSizeId, type ZhFontId } from "../config/appearance.ts";
 import { useT } from "../i18n/index.ts";
@@ -43,8 +43,11 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
   const aiDoodle = useNoteStore((s) => s.aiDoodle);
   const set = (patch: Partial<Settings>) => setSettings(patch);
   const t = useT();
-  const editorial = settings.layout === "editorial";
-  const customPaper = !editorial || settings.editorialTheme === "custom";
+  const selectedTheme = selectedCanvasTheme(settings);
+  const canvas = resolveCanvasAppearance(settings);
+  const canOverridePaper = !!canvas.editorialTheme && canvas.editorialTheme !== "custom";
+  const customPaper = !canvas.usePresetPaper;
+  const handwriting = canvas.typography !== "print";
 
   return (
     <div className="panel-body">
@@ -74,33 +77,46 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
         </div>
       </fieldset>
 
-      {editorial ? (
-        <fieldset className="field">
-          <legend>{t.style.editorialTheme}</legend>
-          <div className="editorial-theme-grid">
-            {EDITORIAL_THEMES.map((theme) => {
-              const appearance = resolveCanvasAppearance({ ...settings, editorialTheme: theme });
-              return (
-                <label key={theme} data-theme-id={theme} className={`editorial-theme-choice${settings.editorialTheme === theme ? " is-active" : ""}`}>
-                  <input type="radio" name="editorial-theme" checked={settings.editorialTheme === theme}
-                    aria-label={t.style.editorialThemes[theme]} onChange={() => set({ editorialTheme: theme })} />
-                  <span className="editorial-theme-thumb" aria-hidden="true" style={{
-                    ...editorialThemeVariables(theme), "--paper": appearance.background, "--ink": appearance.ink,
-                  } as CSSProperties}>
-                    <span className="editorial-theme-thumb-hero"><i />Aa</span>
-                    <span className="editorial-theme-thumb-section" />
-                    <span className="editorial-theme-thumb-cards"><i /><i /></span>
-                    <span className="editorial-theme-thumb-panel" />
-                  </span>
-                  <strong>{t.style.editorialThemes[theme]}</strong>
-                  <small>{t.style.editorialThemeHints[theme]}</small>
-                </label>
-              );
-            })}
-          </div>
-          <small className="hint">{t.style.editorialThemeHint}</small>
-        </fieldset>
-      ) : null}
+      <fieldset className="field">
+        <legend>{t.style.editorialTheme}</legend>
+        <div className="editorial-theme-grid">
+          {CANVAS_THEMES.map((theme) => {
+            const appearance = resolveCanvasAppearance({ ...settings, canvasTheme: theme, customPaperInk: false });
+            const name = theme === "original" ? t.style.originalTheme : t.style.editorialThemes[theme];
+            const hint = theme === "original" ? t.style.originalThemeHint : t.style.editorialThemeHints[theme];
+            return (
+              <label key={theme} data-theme-id={theme} className={"editorial-theme-choice" + (selectedTheme === theme ? " is-active" : "")} title={hint}>
+                <input type="radio" name="editorial-theme" checked={selectedTheme === theme}
+                  aria-label={name} onChange={() => set({ canvasTheme: theme, editorialTheme: theme === "original" ? DEFAULT_EDITORIAL_THEME : theme })} />
+                <span className="editorial-theme-thumb" aria-hidden="true" style={{
+                  ...editorialThemeVariables(appearance.editorialTheme ?? "custom"),
+                  ...appearance.variables, "--paper": appearance.background, "--ink": appearance.ink,
+                } as CSSProperties}>
+                  <span className="editorial-theme-thumb-hero"><i />Aa</span>
+                  <span className="editorial-theme-thumb-section" />
+                  <span className="editorial-theme-thumb-cards"><i /><i /></span>
+                  <span className="editorial-theme-thumb-panel" />
+                </span>
+                <strong>{name}</strong>
+              </label>
+            );
+          })}
+        </div>
+        <small className="hint">{selectedTheme === "original" ? t.style.originalThemeHint : t.style.editorialThemeHints[selectedTheme]} · {t.style.editorialThemeHint}</small>
+      </fieldset>
+
+      <label className="field">
+        <span>{t.style.typography}</span>
+        <select aria-label={t.style.typography} value={settings.typography ?? "auto"} onChange={e => set({ typography: e.target.value as TypographyMode })}>
+          {TYPOGRAPHY_MODES.map(mode => <option key={mode} value={mode}>{t.style.typographyModes[mode]}</option>)}
+        </select>
+        <small className="hint">{t.style.editorialTypography}</small>
+      </label>
+
+      {canOverridePaper ? <label className="check-field">
+        <input type="checkbox" checked={!!settings.customPaperInk} onChange={e => set({ customPaperInk: e.target.checked })} />
+        <span>{t.style.customPaperInk}</span>
+      </label> : null}
 
       {customPaper ? <fieldset className="field">
         <legend>{t.style.paper}</legend>
@@ -141,7 +157,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
         </select>
       </label>
 
-      {editorial ? <p className="hint">{t.style.editorialTypography}</p> : <div className="field-row">
+      {handwriting ? <div className="field-row">
         <label className="field">
           <span>{t.style.zhFont}</span>
           <select value={settings.zhFont} onChange={(e) => set({ zhFont: e.target.value as ZhFontId })}>
@@ -162,7 +178,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
             ))}
           </select>
         </label>
-      </div>}
+      </div> : null}
 
       <Range label={t.style.fontSize} value={settings.fontSize} min={12} max={28} step={0.5} format={(v) => `${v}px`} onChange={(v) => set({ fontSize: v })} />
       <Range label={t.style.lineHeight} value={settings.lineHeight} min={1.3} max={2.4} step={0.05} format={(v) => v.toFixed(2)} onChange={(v) => set({ lineHeight: v })} />
@@ -219,7 +235,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
       </fieldset>
 
       <Range
-        label={editorial ? t.style.editorialDecorationVariation : t.style.naturalness}
+        label={canvas.typography === "handwriting" ? t.style.naturalness : t.style.editorialDecorationVariation}
         value={settings.naturalness}
         min={0}
         max={1}
@@ -227,7 +243,7 @@ export function StylePanel({ doodleEnabled, onRequestAiDoodle }: { doodleEnabled
         format={(v) => `${Math.round(v * 100)}%`}
         onChange={(v) => set({ naturalness: v })}
       />
-      {!editorial ? <div className="handwriting-style-action">
+      {handwriting ? <div className="handwriting-style-action">
         <button type="button" className="btn btn-small btn-secondary"
           onClick={() => set(nextHandwritingStyle(settings))}
           title={t.style.reseedHint}>

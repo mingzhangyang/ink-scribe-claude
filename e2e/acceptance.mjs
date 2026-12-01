@@ -246,9 +246,42 @@ check("F-editorial-custom", "自定义纸墨保留切换前的纸张及墨水",
   customAppearance.ink === "#451A03", JSON.stringify(customAppearance));
 await page.locator('.editorial-theme-choice[data-theme-id="classic"]').click();
 await waitForNoteReady(page);
+await page.getByLabel("文字风格", { exact: true }).selectOption("mixed");
+await waitForNoteReady(page);
+check("U1-editorial-mixed", "海报支持手写标题和印刷正文", await page.locator(".note-page").evaluate(el =>
+  el.dataset.typography === "mixed" &&
+  !getComputedStyle(el.querySelector(".editorial-title")).fontFamily.includes("Noto") &&
+  getComputedStyle(el.querySelector(".editorial-document")).fontFamily.includes("Noto")));
+await page.getByLabel("文字风格", { exact: true }).selectOption("handwriting");
+await waitForNoteReady(page);
+check("U1-editorial-handwriting", "海报支持原有手写正文", await page.locator(".note-page").evaluate(el =>
+  el.dataset.typography === "handwriting" &&
+  !getComputedStyle(el.querySelector(".editorial-document")).fontFamily.includes("Noto") &&
+  el.querySelector(".editorial-document .j") !== null));
+await page.getByLabel("文字风格", { exact: true }).selectOption("mixed");
+await waitForNoteReady(page);
+await page.getByLabel("自选纸张与墨水", { exact: true }).check();
+await waitForNoteReady(page);
+check("U1-editorial-paper", "主题保留并使用自选纸墨", await page.locator(".note-page").evaluate(el =>
+  el.dataset.canvasTheme === "classic" && el.classList.contains("paper-kraft") &&
+  getComputedStyle(el).backgroundImage !== "none" && el.style.getPropertyValue("--ink") === "#451A03"));
+await page.getByLabel("自选纸张与墨水", { exact: true }).uncheck();
 await page.getByRole("radio", { name: /经典康奈尔/ }).click();
 await waitForNoteReady(page);
-check("F-editorial-back", "切回旧版式保持原始笔记", await page.locator(".layout-classic-cornell .note-title").count() === 1 &&
+check("U1-shared", "共享主题与混合字体随版式切换", await page.locator(".note-page").evaluate(el =>
+  el.dataset.canvasTheme === "classic" && el.dataset.typography === "mixed" &&
+  el.style.getPropertyValue("--paper") === "#FAF7EF" &&
+  !getComputedStyle(el.querySelector(".note-title")).fontFamily.includes("Noto") &&
+  getComputedStyle(el).fontFamily.includes("Noto")));
+await page.locator('.editorial-theme-choice[data-theme-id="technology"]').click();
+await waitForNoteReady(page);
+check("U1-dark-notebook", "手写版式共享深色主题", await page.locator(".note-page").evaluate(el =>
+  el.dataset.canvasTheme === "technology" && getComputedStyle(el).backgroundColor === "rgb(16, 28, 44)" &&
+  getComputedStyle(el).color === "rgb(233, 242, 250)"));
+await page.locator('.editorial-theme-choice[data-theme-id="original"]').click();
+await page.getByLabel("文字风格", { exact: true }).selectOption("auto");
+await waitForNoteReady(page);
+check("F-editorial-back", "恢复版式原风格后保持原始笔记与纸墨", await page.locator(".layout-classic-cornell .note-title").count() === 1 &&
   await page.locator(".editorial-document").count() === 0 &&
   await page.locator(".note-page").evaluate((el) => el.classList.contains("paper-kraft") && el.style.getPropertyValue("--ink") === "#451A03"));
 // Verify exactly two rows of four swatches across desktop, narrow sidebar and phone.

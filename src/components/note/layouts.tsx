@@ -21,7 +21,7 @@ import {
  * 先测量真实字体下的布局，再按策略适配字号、扩展长图或阻止裁切的导出。
  */
 
-function HybridCornell({ note, labels, seed, naturalness, doodle }: LayoutProps) {
+function HybridCornell({ note, labels, seed, naturalness, decorationNaturalness = naturalness, doodle }: LayoutProps) {
   const numbers = headingNumbers(note.sections);
   const offsets = highlightOffsets(note.sections);
   return (
@@ -49,13 +49,13 @@ function HybridCornell({ note, labels, seed, naturalness, doodle }: LayoutProps)
         ) : (
           <div />
         )}
-        <DoodleSlot doodle={doodle} seed={seed} naturalness={naturalness} />
+        <DoodleSlot doodle={doodle} seed={seed} naturalness={decorationNaturalness} />
       </footer>
     </div>
   );
 }
 
-function ClassicCornell({ note, labels, seed, naturalness, doodle }: LayoutProps) {
+function ClassicCornell({ note, labels, seed, naturalness, decorationNaturalness = naturalness, doodle }: LayoutProps) {
   const numbers = headingNumbers(note.sections);
   const offsets = highlightOffsets(note.sections);
   return (
@@ -82,13 +82,13 @@ function ClassicCornell({ note, labels, seed, naturalness, doodle }: LayoutProps
           <div className="region-label">{labels.summary}</div>
           <SummaryText text={note.summary} seed={seed} naturalness={naturalness} />
         </div>
-        <DoodleSlot doodle={doodle} seed={seed} naturalness={naturalness} className="doodle-small" />
+        <DoodleSlot doodle={doodle} seed={seed} naturalness={decorationNaturalness} className="doodle-small" />
       </footer>
     </div>
   );
 }
 
-function FreeJournal({ note, labels, seed, naturalness, doodle }: LayoutProps) {
+function FreeJournal({ note, labels, seed, naturalness, decorationNaturalness = naturalness, doodle }: LayoutProps) {
   const offsets = highlightOffsets(note.sections);
   return (
     <div className="note-body journal-body" data-fit>
@@ -125,17 +125,17 @@ function FreeJournal({ note, labels, seed, naturalness, doodle }: LayoutProps) {
         ) : (
           <div />
         )}
-        <DoodleSlot doodle={doodle} seed={seed} naturalness={naturalness} className="doodle-large" />
+        <DoodleSlot doodle={doodle} seed={seed} naturalness={decorationNaturalness} className="doodle-large" />
       </footer>
     </div>
   );
 }
 
-function Minimal({ note, labels, seed, naturalness, doodle }: LayoutProps) {
+function Minimal({ note, labels, seed, naturalness, decorationNaturalness = naturalness, doodle }: LayoutProps) {
   const offsets = highlightOffsets(note.sections);
   return (
     <div className="note-body minimal-body" data-fit>
-      <DoodleSlot doodle={doodle} seed={seed} naturalness={naturalness} className="doodle-corner" />
+      <DoodleSlot doodle={doodle} seed={seed} naturalness={decorationNaturalness} className="doodle-corner" />
       <header className="note-header minimal-header" data-fit>
         <NoteTitle note={note} seed={seed} naturalness={naturalness} />
         <div className="minimal-meta">
@@ -158,10 +158,10 @@ function Minimal({ note, labels, seed, naturalness, doodle }: LayoutProps) {
   );
 }
 
-/** E1: opt-in projection; native editorial editing/storage is deferred. */
-function Editorial({ note, seed, naturalness, doodle }: LayoutProps) {
-  return <EditorialDocumentView document={note.editorialDocument ?? editorialFromNote(note)} seed={seed}
-    footer={<DoodleSlot doodle={doodle} seed={seed} naturalness={naturalness} />} />;
+/** Render native content or the non-destructive notebook projection. */
+function Editorial({ note, seed, naturalness, decorationNaturalness = naturalness, doodle }: LayoutProps) {
+  return <EditorialDocumentView document={note.editorialDocument ?? editorialFromNote(note)} seed={seed} naturalness={naturalness}
+    footer={<DoodleSlot doodle={doodle} seed={seed} naturalness={decorationNaturalness} />} />;
 }
 
 export const LAYOUTS: Record<NoteStyle, (props: LayoutProps) => JSX.Element> = {

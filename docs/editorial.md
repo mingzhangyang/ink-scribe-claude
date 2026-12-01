@@ -320,3 +320,11 @@ export. No schema, dependency or database change.
 
 E6-C and E6-D are paused. E6-E prioritizes smarter automatic composition; E6-F
 prioritizes visual quality, performance, mobile usability and fast creation.
+
+## U1 shared visual appearance
+
+Layout, theme and typography are independent. The existing theme registry is reused for all five layouts; notebook geometry remains intact. An explicit optional `canvasTheme` travels across layout switches. `original` restores the layout default (legacy notebook paper and ink, Classic for posters). Missing `canvasTheme` preserves the previous layout-specific behavior and legacy `editorialTheme`. No stored note or native tree is converted.
+
+Optional `typography`: auto (layout recommended), handwriting, print, mixed (handwritten headings, print body and labels). Handwriting uses the existing selected Chinese/English fonts; print uses the existing local Noto families. Mixed manifests include both; export drift probes distinguish actual font roles. Printed body text does not jitter. Handwritten editorial paragraphs can use the existing deterministic handwriting effect; cards and headings retain stable layout. Decorative variation remains available. Optional `customPaperInk` keeps the selected theme geometry and rebases its surfaces, accents and contrast colors onto the authored paper and ink. Highlight colors remain separately authored. These are closed, optional appearance fields in both v1/v2 requests and snapshots, not a content schema or database migration.
+
+U1 does not unlock native posters for incompatible layouts, change the AI pipeline, add modules or unify the content editors (U2–U4). Existing drafts and published documents remain readable. Tests cover all layout/theme combinations, font manifests, strict validation, native backup and publication round trips, and browser theme, mixed typography, custom paper, and original restoration.

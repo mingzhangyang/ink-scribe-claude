@@ -4,6 +4,11 @@ import type { Settings } from "./settings.ts";
 /** Only a stable theme ID is persisted. All styling is trusted, application-owned data. */
 export const EDITORIAL_THEMES = ["classic", "modern", "academic", "oriental", "technology", "knowledge", "custom"] as const;
 export type EditorialThemeId = (typeof EDITORIAL_THEMES)[number];
+/** Explicit shared selection. Absence preserves the legacy per-layout appearance. */
+export const CANVAS_THEMES = ["original", ...EDITORIAL_THEMES] as const;
+export type CanvasThemeId = (typeof CANVAS_THEMES)[number];
+export const TYPOGRAPHY_MODES = ["auto", "handwriting", "print", "mixed"] as const;
+export type TypographyMode = (typeof TYPOGRAPHY_MODES)[number];
 export const DEFAULT_EDITORIAL_THEME: EditorialThemeId = "classic";
 export const EDITORIAL_FONTS = {
   serif: "Noto Serif SC Variable",
@@ -160,21 +165,72 @@ export function editorialThemeVariables(id: EditorialThemeId): Record<string, st
   };
 }
 
-/** One effective appearance for preview, fit, and all export entry points.
- * Notebook preferences remain untouched on switching layouts. */
-export function resolveCanvasAppearance(settings: Pick<Settings, "layout" | "paper" | "ink" | "zhFont" | "enFont" | "editorialTheme">) {
+/** Explicit theme choices travel with the work; legacy documents retain their
+ * original notebook settings or their independently chosen editorial theme. */
+export function selectedCanvasTheme(settings: Pick<Settings, "layout" | "editorialTheme" | "canvasTheme">): CanvasThemeId {
+  return settings.canvasTheme ?? (settings.layout === "editorial" ? settings.editorialTheme ?? DEFAULT_EDITORIAL_THEME : "original");
+}
+
+/** One effective appearance for preview, fit, sharing and every export path. */
+export function resolveCanvasAppearance(settings: Pick<Settings, "layout" | "paper" | "ink" | "zhFont" | "enFont" | "editorialTheme" | "canvasTheme" | "typography" | "customPaperInk">) {
   const paper = byId(PAPERS, settings.paper);
-  const theme = settings.layout === "editorial" ? settings.editorialTheme ?? DEFAULT_EDITORIAL_THEME : undefined;
+  const selected = selectedCanvasTheme(settings);
+  const theme = selected === "original" ? (settings.layout === "editorial" ? DEFAULT_EDITORIAL_THEME : undefined) : selected;
   const preset = theme && theme !== "custom" ? EDITORIAL_THEME_PRESETS[theme] : undefined;
+  const usePresetPaper = !!preset && !settings.customPaperInk;
+  const typography = !settings.typography || settings.typography === "auto"
+    ? (settings.layout === "editorial" ? "print" : "handwriting") : settings.typography;
+  const type = EDITORIAL_THEME_PRESETS[theme ?? DEFAULT_EDITORIAL_THEME].type;
+  const hand = fontStack(settings.zhFont, settings.enFont);
+  const body = typography === "handwriting" ? hand : printStack(type.body);
+  const display = typography === "print" ? printStack(type.display) : hand;
+  const label = typography === "handwriting" ? hand : printStack(type.label);
+  const number = typography === "handwriting" ? hand : printStack(type.number);
+  const ink = usePresetPaper && preset ? preset.palette.ink : byId(INKS, settings.ink).color;
+  const variables: Record<string, string> = theme ? editorialThemeVariables(theme) : {};
+  if (preset && settings.customPaperInk) {
+    // The existing paper and ink catalog is light-paper/dark-ink. Rebase the
+    // palette when overriding a dark theme, rather than leaving pale text on
+    // white cards or cyan headings on pale paper.
+    Object.assign(variables, {
+      "--editorial-accent": "color-mix(in srgb, var(--ink) 70%, " + preset.palette.accent + " 30%)",
+      "--editorial-secondary": "color-mix(in srgb, var(--ink) 70%, " + preset.palette.secondary + " 30%)",
+      "--editorial-surface": "color-mix(in srgb, var(--paper) 80%, white)",
+      "--editorial-warm": "color-mix(in srgb, var(--paper) 90%, var(--editorial-accent) 10%)",
+      "--editorial-cool": "color-mix(in srgb, var(--paper) 90%, var(--editorial-secondary) 10%)",
+      "--editorial-rule": "color-mix(in srgb, var(--ink) 25%, var(--paper))",
+      "--editorial-muted": "color-mix(in srgb, var(--ink) 80%, var(--paper))",
+      "--editorial-contrast-bg": "var(--ink)", "--editorial-contrast-ink": "var(--paper)",
+      "--editorial-highlight-strength": "42%",
+    });
+  }
+  Object.assign(variables, {
+    "--editorial-body": body, "--editorial-display": display,
+    "--editorial-label": label, "--editorial-number-font": number,
+    "--canvas-display": display,
+    "--canvas-title-weight": typography === "print" ? String(type.titleWeight) : "400",
+    "--canvas-section-weight": typography === "print" ? String(type.sectionWeight) : "400",
+  });
+  if (typography !== "print") {
+    variables["--editorial-title-weight"] = "400";
+    variables["--editorial-section-weight"] = "400";
+  }
+  if (typography === "handwriting") variables["--editorial-card-weight"] = "400";
   return {
     editorialTheme: theme,
-    paperId: preset ? "ivory" as const : paper.id,
-    background: preset ? preset.palette.paper : paper.base,
-    paperLine: preset ? "transparent" : paper.lineColor,
-    ink: preset ? preset.palette.ink : byId(INKS, settings.ink).color,
-    fontStack: theme ? printStack(EDITORIAL_THEME_PRESETS[theme].type.body) : fontStack(settings.zhFont, settings.enFont),
-    // Both existing print font families stay in the fit/export manifest, including SVG labels.
-    families: theme ? [EDITORIAL_FONTS.serif, EDITORIAL_FONTS.sans] : usedFamilies(settings.zhFont, settings.enFont),
+    usePresetPaper,
+    typography,
+    variables,
+    paperId: usePresetPaper ? "ivory" as const : paper.id,
+    background: usePresetPaper && preset ? preset.palette.paper : paper.base,
+    paperLine: usePresetPaper ? "transparent" : paper.lineColor,
+    ink,
+    fontStack: body,
+    // Mixed works use both script families and both local print font families.
+    families: [
+      ...(typography !== "print" ? usedFamilies(settings.zhFont, settings.enFont) : []),
+      ...(typography !== "handwriting" ? [EDITORIAL_FONTS.serif, EDITORIAL_FONTS.sans] : []),
+    ],
   };
 }
 

@@ -2,7 +2,7 @@ import { ACCENTS, EN_FONTS, INKS, PAGE_SIZES, PAPERS, ZH_FONTS } from "./appeara
 import { parseContentLines, splitHighlights } from "./content.ts";
 import { EDITORIAL_LIMITS, EDITORIAL_SCHEMA_VERSION, isEditorialDocument, type EditorialDocument } from "./editorial.ts";
 import { editorialTitle } from "./native-editorial.ts";
-import { DEFAULT_EDITORIAL_THEME, EDITORIAL_THEMES } from "./editorial-theme.ts";
+import { CANVAS_THEMES, DEFAULT_EDITORIAL_THEME, EDITORIAL_THEMES, TYPOGRAPHY_MODES } from "./editorial-theme.ts";
 import { DOODLE_FILLS, DOODLE_LIMITS, DOODLE_STROKES, type DoodleSpec } from "./doodle.ts";
 import { DIAGRAM_LIMITS, SHORT_FORCE_CALLOUT, matchesNumberIncrement, validDiagramPrimitive, type DiagramBlock } from "./diagram.ts";
 import { NOTE_LIMITS, type NoteStructure } from "./note.ts";
@@ -178,7 +178,10 @@ const noteSchema = object({
 }, ["title", "cues", "sections", "summary"]);
 
 const appearanceProperties: Record<string, Schema> = {
-  editorialTheme: { ...choices(EDITORIAL_THEMES), default: DEFAULT_EDITORIAL_THEME, description: "Editorial only: classic (default), modern, academic, oriental, technology, knowledge, or custom (authored paper and ink). Presets define print typography, palette and flow; the content is unchanged." },
+  editorialTheme: { ...choices(EDITORIAL_THEMES), default: DEFAULT_EDITORIAL_THEME, description: "Legacy editorial theme; used when canvasTheme is absent." },
+  canvasTheme: { ...choices(CANVAS_THEMES), description: "Shared visual theme across layouts. original restores the layout default; absence retains legacy appearance." },
+  typography: { ...choices(TYPOGRAPHY_MODES), description: "auto follows the layout default; handwriting uses selected script fonts; print uses theme print fonts; mixed uses handwritten headings and print body." },
+  customPaperInk: { type: "boolean", description: "Override a preset's paper and ink with the authored paper/ink settings; rebase theme surfaces for legibility." },
   layout: choices(STYLES), paper: choices(ids(PAPERS)), zhFont: choices(ids(ZH_FONTS)), enFont: choices(ids(EN_FONTS)),
   ink: choices(ids(INKS)), accent: choices(ids(ACCENTS)), pageSize: choices(ids(PAGE_SIZES)),
   multiHighlight: { type: "boolean",
@@ -191,7 +194,10 @@ const appearanceProperties: Record<string, Schema> = {
     description: "After bounded fitting, expand switches to a long page; error blocks image export if the fixed page still overflows. Layout is checked by the browser, not by the publication API." },
 };
 const appearanceSchema = object(appearanceProperties, []);
-const settingsSchema = object(appearanceProperties);
+// U1 preferences are optional even in full snapshots so older strict v1/v2
+// publications remain valid; unknown keys and invalid values still fail.
+const requiredSettings = Object.keys(appearanceProperties).filter((key) => !["canvasTheme", "typography", "customPaperInk"].includes(key));
+const settingsSchema = object(appearanceProperties, requiredSettings);
 const stickerSchema: Schema = {
   oneOf: STICKER_TYPES.map((type) => ({ ...object({
     id: { type: "string", pattern: "^[\\w-]{1,40}$", minLength: 1, maxLength: 40 },
@@ -256,7 +262,7 @@ export const EDITORIAL_PUBLISH_REQUEST_SCHEMA = {
   }, ["schemaVersion", "document"]),
 };
 const editorialSnapshotSchema = object({
-  document: editorialDocumentSchema, settings: object({ ...appearanceProperties, layout: { type: "string", const: "editorial" } }),
+  document: editorialDocumentSchema, settings: object({ ...appearanceProperties, layout: { type: "string", const: "editorial" } }, requiredSettings),
   stickers: stickersSchema, doodleSpec: doodleSchema,
 }, ["document", "settings", "stickers"]);
 
