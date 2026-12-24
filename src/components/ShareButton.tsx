@@ -2,21 +2,11 @@ import { captureCreationOutcome } from "../analytics/creation.ts";
 import { useRef, useState, type RefObject } from "react";
 import { resolveCanvasAppearance } from "../../shared/editorial-theme.ts";
 import { downloadBlob, fileNameFor, renderNoteBlob } from "../export/exportImage.ts";
+import { canShareFile, matchesSnapshot, openShareSheet, type PreparedImage, type Snapshot } from "../export/shareImage.ts";
 import { useT } from "../i18n/index.ts";
 import { useNoteStore } from "../state/store.ts";
 import { hasUnappliedNumberLines, useNumberLineDrafts } from "../diagrams/numberLineDrafts.ts";
 import type { NoteFitState } from "./note/useNoteFit.ts";
-
-/** 生成图片时的笔记状态：任一项变化后，之前生成的图片就不再对应当前画布。 */
-type Snapshot = readonly unknown[];
-
-function canShareFile(file: File): boolean {
-  return typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
-}
-
-function isDomError(error: unknown, name: string): boolean {
-  return error instanceof DOMException && error.name === name;
-}
 
 /** 浮在画布右下角：把当前笔记渲染为 PNG，交给系统分享面板。 */
 export function ShareButton({ pageRef, fit, onToast }: {
@@ -34,7 +24,7 @@ export function ShareButton({ pageRef, fit, onToast }: {
   const selectSticker = useNoteStore((s) => s.selectSticker);
   // 渲染图片与系统分享面板打开期间都不接受新的点击：同时发起第二次分享会被浏览器拒绝
   const [phase, setPhase] = useState<"idle" | "preparing" | "sharing">("idle");
-  const prepared = useRef<{ snapshot: Snapshot; file: File } | null>(null);
+  const prepared = useRef<PreparedImage | null>(null);
   const t = useT();
 
   if (!note) return null;
@@ -49,22 +39,18 @@ export function ShareButton({ pageRef, fit, onToast }: {
 
   function cachedFile(): File | null {
     const cached = prepared.current;
-    return cached && cached.snapshot.every((value, index) => value === snapshot[index]) ? cached.file : null;
+    return cached && matchesSnapshot(cached.snapshot, snapshot) ? cached.file : null;
   }
 
   async function share(file: File, freshGesture: boolean, outcome: ReturnType<typeof captureCreationOutcome>) {
     setPhase("sharing");
-    try {
-      await navigator.share({ files: [file], title: note!.title });
-      outcome("share_completed");
-    } catch (error) {
-      if (isDomError(error, "AbortError")) { outcome("share_cancelled"); return; }
-      // 渲染耗时较长时点击手势已过期，浏览器会拒绝分享：图片已备好，再点一次即可立即分享
-      if (!freshGesture && isDomError(error, "NotAllowedError")) { outcome("share_retry_required"); onToast(t.share.ready); }
-      else { outcome("share_failed", "SHARE_ERROR"); onToast(t.share.failed); }
-    } finally {
-      setPhase("idle");
-    }
+    const result = await openShareSheet({ files: [file], title: note!.title });
+    setPhase("idle");
+    if (result === "shared") outcome("share_completed");
+    else if (result === "cancelled") outcome("share_cancelled");
+    // 图片已备好，再点一次即可立即分享
+    else if (result === "needs-tap" && !freshGesture) { outcome("share_retry_required"); onToast(t.share.ready); }
+    else { outcome("share_failed", "SHARE_ERROR"); onToast(t.share.failed); }
   }
 
   async function prepareAndShare(outcome: ReturnType<typeof captureCreationOutcome>) {
@@ -73,7 +59,7 @@ export function ShareButton({ pageRef, fit, onToast }: {
     setPhase("preparing");
     selectSticker(null);
     try {
-      const { blob } = await renderNoteBlob(node, {
+      const { blob, scale } = await renderNoteBlob(node, {
         format: "png",
         scale: 2,
         ...resolveCanvasAppearance(settings),
@@ -86,7 +72,7 @@ export function ShareButton({ pageRef, fit, onToast }: {
         onToast(t.share.unsupported);
         return;
       }
-      prepared.current = { snapshot, file };
+      prepared.current = { snapshot, file, scale };
       await share(file, false, outcome);
     } catch {
       outcome("share_failed", "SHARE_ERROR");

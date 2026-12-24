@@ -23,7 +23,7 @@
 | 笔记库 | `/library` 页面：在编辑器中“保存到笔记库”可把多条笔记（原文、笔记、样式、贴纸与插图）保存在本机 IndexedDB，不上传；显示是否有未保存到笔记库的修改，可另存为新笔记；换一段原文生成的笔记保存时新建条目，不会覆盖之前保存的笔记（同一原文重新生成仍更新原条目）；删除等操作在页面内确认，不依赖浏览器原生对话框；笔记库支持搜索、打开继续编辑、删除，以及导出 / 导入 JSON 备份。多标签页同时修改同一条笔记时不会互相覆盖，已删除的笔记不会被旧标签页恢复 |
 | 内容微调 | 结构化编辑标题、日期、线索、段落、重点短语与总结 |
 | 溢出处理 | 字体就绪后按实际尺寸适配页面；默认先缩小字号、再展开长图；固定页模式溢出时提示并阻止导出，保留全文 |
-| 导出与分享 | PNG / JPG，1x / 2x / 3x；复制 PNG 到剪贴板（不支持时提示并保留下载）；画布右下角的浮动分享按钮把笔记渲染为 PNG 并调起系统分享面板（浏览器不支持分享图片时改为下载）；字体按 unicode-range 分片按需内嵌 |
+| 导出与分享 | PNG / JPG，1x / 2x / 3x；iPhone / iPad 上“下载图片”改为打开系统分享面板，选“存储图像”即可存入“照片”（不支持时仍下载文件）；复制 PNG 到剪贴板（不支持时提示并保留下载）；画布右下角的浮动分享按钮把笔记渲染为 PNG 并调起系统分享面板（浏览器不支持分享图片时改为下载）；字体按 unicode-range 分片按需内嵌 |
 | Agent 发布与分享 | 任意 agent 无需注册或密钥即可调用 `POST /api/v1/notes`（作品为 `unlisted`，按 IP 限流并有每日上限，返回用于删除的 `manageToken`），提交 `schemaVersion: 1` 与已整理的 `note` 结构；不传原文，严格校验后保存，不调用 AI。`POST /api/v1/notes/validate` 可预检，发布返回查看链接 `/n/<id>`。详见 [docs/publishing.md](docs/publishing.md) |
 | 图库 | `/gallery` 展示公开笔记，可按模板与语言筛选；可在编辑器中打开任意已发布笔记继续修改 |
 | 使用说明 | `/guide` 提供中英文网页使用步骤、AI agent 接入指南、可复制的 JSON / curl 示例和常见问题；不执行 JavaScript 也能读取完整内容 |
@@ -57,7 +57,7 @@ npm run dev
 | `npm run deploy` | 构建并通过 `wrangler deploy` 发布 |
 | `npm run typecheck` | TypeScript 项目引用全量类型检查 |
 | `npm test` | Vitest 单元测试（契约校验、Worker API、AI 输出解析、排版工具等） |
-| `npm run test:e2e` | 浏览器验收测试：以 mock 模式构建并在本地 workerd 预览，用 Playwright 验证文件上传、生成、样式、贴纸、导出、剪贴板、注入防护、错误提示、agent 预检与发布、五种版式长内容、图库、使用说明、政策页面、导航菜单、界面语言与主题、原文弹窗、移动端底部抽屉（软键盘避让、下滑关闭）、拖入文件与快捷键。会覆盖 `dist/`，部署前请重新 `npm run build`；首次运行需 `npx playwright install chromium`，或用 `PLAYWRIGHT_CHROMIUM_PATH` 指定本机 Chromium |
+| `npm run test:e2e` | 浏览器验收测试：以 mock 模式构建并在本地 workerd 预览，用 Playwright 验证文件上传、生成、样式、贴纸、导出、iOS 存入照片的分享流程（模拟）、剪贴板、注入防护、错误提示、agent 预检与发布、五种版式长内容、图库、使用说明、政策页面、导航菜单、界面语言与主题、原文弹窗、移动端底部抽屉（软键盘避让、下滑关闭）、拖入文件与快捷键。会覆盖 `dist/`，部署前请重新 `npm run build`；首次运行需 `npx playwright install chromium`，或用 `PLAYWRIGHT_CHROMIUM_PATH` 指定本机 Chromium |
 | `npm run test:visual` | 使用运行中的 mock 服务，在 Chromium、Firefox、WebKit 的 390px 中英文页面比较预览与 1x PNG。先运行 `npm run dev:mock`，并用 `npx playwright install chromium firefox webkit` 安装浏览器及其系统依赖；可用 `E2E_BASE_URL` 指定服务，`E2E_OUTPUT_DIR` 保存预览和导出图片 |
 | `npm run db:migrate` / `npm run db:migrate:remote` | 应用 D1 迁移（本地 / 线上） |
 | `npm run keys -- create --name … [--remote]` | 发放 API 密钥（另有 `list`、`revoke`），见 [docs/publishing.md](docs/publishing.md) |

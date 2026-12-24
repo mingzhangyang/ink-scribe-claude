@@ -8,7 +8,8 @@ import { NoteFitNotice, NoteFitStatus } from "../components/note/NoteFitStatus.t
 import type { NoteFitState } from "../components/note/useNoteFit.ts";
 import { PAGE_WIDTH } from "../config/appearance.ts";
 import { resolveCanvasAppearance } from "../../shared/editorial-theme.ts";
-import { downloadBlob, fileNameFor, renderNoteBlob } from "../export/exportImage.ts";
+import { fileNameFor, renderNoteBlob } from "../export/exportImage.ts";
+import { matchesSnapshot, saveImage, type PreparedImage, type Snapshot } from "../export/shareImage.ts";
 import { errorMessage, useT } from "../i18n/index.ts";
 import { checkLibraryLink, hasUnsavedWork } from "../library/controller.ts";
 import { linkProps, navigate, parseRoute } from "../router.ts";
@@ -24,6 +25,7 @@ export function NoteViewPage({ id, onToast }: { id: string; onToast: (message: s
   const pageRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const openingRef = useRef(false);
+  const prepared = useRef<PreparedImage | null>(null);
   const [width, setWidth] = useState(PAGE_WIDTH);
   const [pageHeight, setPageHeight] = useState(1188);
   const [exporting, setExporting] = useState(false);
@@ -116,14 +118,25 @@ export function NoteViewPage({ id, onToast }: { id: string; onToast: (message: s
 
   async function download() {
     if (!pageRef.current || fit?.status !== "ready") return;
+    const snapshot: Snapshot = [data, t];
+    const cached = prepared.current && matchesSnapshot(prepared.current.snapshot, snapshot) ? prepared.current : null;
+    prepared.current = cached;
     setExporting(true);
     try {
-      const { blob } = await renderNoteBlob(pageRef.current, {
-        format: "png",
-        scale: 2,
-        ...resolveCanvasAppearance(data.settings),
-      });
-      downloadBlob(blob, fileNameFor(data.note.title, "png"));
+      let image = cached;
+      // 已有对应当前笔记的图片时不能有任何 await：分享面板必须在本次点击事件中打开
+      if (!image) {
+        const { blob, scale: used } = await renderNoteBlob(pageRef.current, {
+          format: "png",
+          scale: 2,
+          ...resolveCanvasAppearance(data.settings),
+        });
+        image = { snapshot, file: new File([blob], fileNameFor(data.note.title, "png"), { type: blob.type }), scale: used };
+      }
+      const result = await saveImage(image.file, cached !== null);
+      // 分享面板没有完成时保留图片，再点一次可立即打开
+      prepared.current = result === "needs-tap" || result === "cancelled" ? image : null;
+      if (result === "needs-tap") onToast(t.view.tapAgain);
     } catch {
       onToast(t.view.exportFailed);
     } finally {
