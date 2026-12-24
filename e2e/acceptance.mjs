@@ -12,6 +12,7 @@ import fs from "node:fs";
 import { gzipSync } from "node:zlib";
 import { verifyFontRetry } from "./font-retry.mjs";
 import { verifyExportDrift } from "./export-drift.mjs";
+import { verifySaveToPhotos } from "./save-to-photos.mjs";
 import { verifyEditorialComposition } from "./editorial-composition.mjs";
 import { closeInput, fillSource, openInput } from "./input.mjs";
 import { addDecorSticker, paletteTile } from "./stickers.mjs";
@@ -1255,6 +1256,7 @@ if (process.env.E2E_API_KEY) {
   await p7.setViewportSize({ width: 1600, height: 1000 });
   await waitForNoteReady(p7);
   await verifyFontRetry({ newPage, check, url: note.url, outputDir: SP, mode: "view" });
+  await verifySaveToPhotos({ newPage, check, url: URL, noteUrl: note.url });
 
   // 回归：浏览器带缓存校验头（If-None-Match）再次打开链接时仍应返回完整页面（曾因转发该头而得到 Not Found）
   const shellEtag = (await p7.request.get(URL)).headers()["etag"] ?? "";

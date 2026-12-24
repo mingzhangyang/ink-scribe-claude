@@ -105,6 +105,7 @@ GROUP BY model
 - [ ] 创建 D1 并执行 `npm run db:migrate:remote`；确认 `https://scribe.orangely.xyz` 与 `https://ink-scribe.orangely.xyz` 都可访问；用 `npm run keys -- create --remote` 发放密钥，按 [publishing.md](publishing.md) 发布一条测试笔记，确认链接可打开、出现在图库
 - [ ] 根据预算决定是否开启 `DOODLE_API_ENABLED`、`METRICS` 与 AI Gateway
 - [ ] 在 Chrome、Safari、Firefox 上各导出一次 PNG/JPG 并测试“复制到剪贴板”
+- [ ] 在真机 iPhone / iPad 的 Safari 上点“下载图片”，确认分享面板中有“存储图像”，且图片进入“照片”
 - [ ] 在 Google Search Console、Bing Webmaster Tools 提交 `sitemap.xml`，检查结构化数据与链接预览，见 [seo.md](seo.md)
 
 ## 故障排查

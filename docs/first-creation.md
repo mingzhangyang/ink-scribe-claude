@@ -10,8 +10,8 @@ The funnel measures **observed creations in a page session**, not people. Own te
 - `generation_started/completed/failed/cancelled`: an explicit AI/local attempt. Completion links `requestId` to the existing API log; failures use allowlisted codes only. Cancelled or superseded requests are separate from failures.
 - `note_ready`: first actual completed font/layout fit per attempt, never the API response alone. `layout_failed` reports font/overflow once per category per attempt; a subsequent successful retry can still emit ready.
 - `library_save_completed/failed`: actual IndexedDB transaction result (including conflict), not button clicks.
-- `export_completed/failed`: rendered image handed to download or successful clipboard write. Download does **not** prove the file was saved on disk.
-- `share_completed/cancelled/failed/retry_required`: browser share promise outcome. Gesture expiry requests a second tap; cancellation is not failure. Unsupported file sharing falls back to an export event. Completion does not prove delivery to a recipient.
+- `export_completed/failed`: rendered image handed to download or successful clipboard write. Download does **not** prove the file was saved on disk. On iPhone/iPad, "Download image" opens the share sheet instead, so its outcome is a `share_*` event; it emits `export_completed` only when it falls back to a download.
+- `share_completed/cancelled/failed/retry_required`: browser share promise outcome, from the share button or from "Download image" on iPhone/iPad. Gesture expiry requests a second tap; cancellation is not failure. Unsupported file sharing falls back to an export event. Completion does not prove delivery to a recipient.
 
 Async operations capture attribution before awaiting. Loading another document while an export/save finishes cannot attribute the result to the new document. Client result closures and layout state suppress duplicate completions; server `event_id` uniqueness deduplicates repeated delivery.
 

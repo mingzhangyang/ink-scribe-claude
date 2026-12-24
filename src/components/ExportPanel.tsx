@@ -1,16 +1,16 @@
 import { captureCreationOutcome } from "../analytics/creation.ts";
-import { useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { resolveCanvasAppearance } from "../../shared/editorial-theme.ts";
 import {
   clipboardSupport,
   copyToClipboard,
-  downloadBlob,
   effectiveScale,
   fileNameFor,
   renderNoteBlob,
   type ExportFormat,
   type ExportScale,
 } from "../export/exportImage.ts";
+import { matchesSnapshot, saveImage, type PreparedImage, type Snapshot } from "../export/shareImage.ts";
 import { useT } from "../i18n/index.ts";
 import { useNoteStore } from "../state/store.ts";
 import { hasUnappliedNumberLines, useNumberLineDrafts } from "../diagrams/numberLineDrafts.ts";
@@ -18,17 +18,28 @@ import type { NoteFitState } from "./note/useNoteFit.ts";
 
 // 只保存状态与参数，文案在渲染时按当前界面语言生成
 type Task = "download" | "copy";
-type Status = { kind: "idle" } | { kind: "working"; task: Task } | { kind: "done"; task: Task; reducedScale?: number } | { kind: "error"; task: Task };
+type Status =
+  | { kind: "idle" }
+  | { kind: "working"; task: Task }
+  // 图片已交给系统分享面板，等用户在面板中选择
+  | { kind: "sharing" }
+  // 图片已备好，但点击手势已过期：需要再点一次才能打开分享面板
+  | { kind: "ready"; snapshot: Snapshot }
+  | { kind: "done"; task: Task | "share"; reducedScale?: number }
+  | { kind: "error"; task: Task };
 
 export function ExportPanel({ pageRef, fit }: { pageRef: RefObject<HTMLDivElement | null>; fit: NoteFitState | null }) {
   const note = useNoteStore((s) => s.note);
   const noteSerial = useNoteStore((s) => s.noteSerial);
   const drafts = useNumberLineDrafts((s) => s.drafts);
   const settings = useNoteStore((s) => s.settings);
+  const stickers = useNoteStore((s) => s.stickers);
+  const aiDoodle = useNoteStore((s) => s.aiDoodle);
   const selectSticker = useNoteStore((s) => s.selectSticker);
   const [format, setFormat] = useState<ExportFormat>("png");
   const [scale, setScale] = useState<ExportScale>(2);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const prepared = useRef<PreparedImage | null>(null);
   const t = useT();
   const clipboard = clipboardSupport();
   const page = pageRef.current;
@@ -38,7 +49,8 @@ export function ExportPanel({ pageRef, fit }: { pageRef: RefObject<HTMLDivElemen
 
   if (!note) return null;
   const unapplied = hasUnappliedNumberLines(note, noteSerial, drafts);
-  const busy = status.kind === "working" || fit?.status !== "ready" || unapplied;
+  const snapshot: Snapshot = [note, settings, stickers, aiDoodle, t, format, scale];
+  const busy = status.kind === "working" || status.kind === "sharing" || fit?.status !== "ready" || unapplied;
   const ensureApplied = () => {
     const current = useNoteStore.getState();
     if (hasUnappliedNumberLines(current.note, current.noteSerial, useNumberLineDrafts.getState().drafts)) {
@@ -63,13 +75,31 @@ export function ExportPanel({ pageRef, fit }: { pageRef: RefObject<HTMLDivElemen
   async function handleDownload() {
     if (busy) return;
     const outcome = captureCreationOutcome();
-    setStatus({ kind: "working", task: "download" });
+    const cached = prepared.current && matchesSnapshot(prepared.current.snapshot, snapshot) ? prepared.current : null;
+    prepared.current = cached;
     try {
-      const { blob, scale: used } = await render(format);
+      let image = cached;
+      // 已有对应当前内容的图片时不能有任何 await：分享面板必须在本次点击事件中打开
+      if (!image) {
+        setStatus({ kind: "working", task: "download" });
+        const { blob, scale: used } = await render(format);
+        image = { snapshot, file: new File([blob], fileNameFor(note!.title, format), { type: blob.type }), scale: used };
+      }
       ensureApplied();
-      downloadBlob(blob, fileNameFor(note!.title, format));
-      outcome("export_completed");
-      setStatus({ kind: "done", task: "download", ...(used < scale ? { reducedScale: used } : {}) });
+      setStatus({ kind: "sharing" });
+      const result = await saveImage(image.file, cached !== null);
+      // 分享面板没有完成时保留图片，再点一次可立即打开
+      prepared.current = result === "needs-tap" || result === "cancelled" ? image : null;
+      if (result === "cancelled") {
+        outcome("share_cancelled");
+        setStatus({ kind: "idle" });
+      } else if (result === "needs-tap") {
+        outcome("share_retry_required");
+        setStatus({ kind: "ready", snapshot });
+      } else {
+        outcome(result === "shared" ? "share_completed" : "export_completed");
+        setStatus({ kind: "done", task: result === "shared" ? "share" : "download", ...(image.scale < scale ? { reducedScale: image.scale } : {}) });
+      }
     } catch {
       outcome("export_failed", "EXPORT_ERROR");
       setStatus({ kind: "error", task: "download" });
@@ -137,13 +167,14 @@ export function ExportPanel({ pageRef, fit }: { pageRef: RefObject<HTMLDivElemen
 
       <div className="export-status" aria-live="polite">
         {status.kind === "working" ? <p className="hint">{status.task === "copy" ? t.export.copying : t.export.rendering}</p> : null}
+        {status.kind === "ready" ? <p className="hint">{matchesSnapshot(status.snapshot, snapshot) ? t.export.tapAgain : t.export.changed}</p> : null}
         {status.kind === "done" ? (
           <p className="hint is-ok">
             {status.task === "copy"
               ? t.export.copied
               : status.reducedScale !== undefined
-                ? t.export.downloadedReduced(status.reducedScale.toFixed(2))
-                : t.export.downloaded}
+                ? (status.task === "share" ? t.export.sharedReduced : t.export.downloadedReduced)(status.reducedScale.toFixed(2))
+                : status.task === "share" ? t.export.shared : t.export.downloaded}
           </p>
         ) : null}
         {status.kind === "error" ? <p className="hint is-error">{status.task === "copy" ? t.export.copyFailed : t.export.failed}</p> : null}
