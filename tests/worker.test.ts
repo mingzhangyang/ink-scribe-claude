@@ -398,6 +398,15 @@ describe("POST /api/structure", () => {
     expect(limited.body.error.code).toBe("RATE_LIMITED");
   });
 
+  it("does not let an IPv6 client escape the limit by rotating addresses within its /64", async () => {
+    const env = makeEnv(async () => ({ response: goodNote }), { RATE_LIMIT_PER_MINUTE: "2" });
+    const from = (ip: string) => call(post("/api/structure", { text: SECRET_TEXT }, { "CF-Connecting-IP": ip }), env);
+    const statuses: number[] = [];
+    for (let i = 1; i <= 5; i++) statuses.push((await from(`2001:db8:1:2::${i}`)).response.status);
+    expect(statuses).toEqual([200, 200, 429, 429, 429]);
+    expect((await from("2001:db8:1:3::1")).response.status).toBe(200);
+  });
+
   it("uses the Rate Limiting binding when configured", async () => {
     const limit = vi.fn(async () => ({ success: false }));
     const env = makeEnv(async () => ({ response: goodNote }), { RATE_LIMITER: { limit } as unknown as RateLimit });

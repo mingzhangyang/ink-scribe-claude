@@ -1,5 +1,5 @@
 import { REPORT_CRON, sendWeeklyReport } from "./weekly-report.ts";
-import { pruneCreationEvents } from "./routes/creation-events.ts";
+import { runDailyCleanup } from "./maintenance.ts";
 import { loadConfig } from "./config.ts";
 import type { Env } from "./env.ts";
 import { llmsTxt } from "./openapi.ts";
@@ -10,7 +10,7 @@ import { listNotes, toSummary } from "./store.ts";
 export default {
   async scheduled(event, env): Promise<void> {
     if (event.cron === REPORT_CRON) await sendWeeklyReport(env);
-    else await pruneCreationEvents(env);
+    else await runDailyCleanup(env);
   },
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);

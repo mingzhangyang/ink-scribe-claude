@@ -1,3 +1,4 @@
+import { clientKey } from "./client.ts";
 import type { Env } from "./env.ts";
 import { AppError } from "./http.ts";
 
@@ -25,16 +26,12 @@ function memoryLimit(key: string, limit: number, now: number): boolean {
   return bucket.count <= limit;
 }
 
-export function clientKey(request: Request): string {
-  return request.headers.get("CF-Connecting-IP") ?? request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ?? "anonymous";
-}
-
 export async function enforceRateLimit(
   env: Env,
   request: Request,
   route: string,
   limitPerMinute: number,
-  /** 指定计数主体（例如 API 密钥 ID）；默认按客户端 IP。 */
+  /** 指定计数主体（例如 API 密钥 ID）；默认按客户端 IP（IPv6 按 /64 网段）。 */
   subject: string = clientKey(request),
 ): Promise<void> {
   const key = `${route}:${subject}`;

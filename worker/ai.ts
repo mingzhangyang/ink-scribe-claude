@@ -38,6 +38,8 @@ export type JsonTask<T> = {
    * 调用方据此记账，不会因为抛错而漏记已消耗的用量。
    */
   onUsage?: (attempts: number, usage: Usage) => void;
+  /** 每次调用模型前执行，抛错则不调用（见 ai-quota.ts）。已有合法结果时返回该结果，不让请求失败。 */
+  beforeCall?: () => Promise<void>;
 };
 
 const MAX_REPAIR_ECHO_CHARS = 6_000;
@@ -240,6 +242,12 @@ export async function runJsonTask<T>(ai: AiBinding, task: AiTaskConfig, job: Jso
   while (attempts <= task.maxRetries) {
     // 只有在时间预算的前一半内才发起重试，保证整体延迟有上限
     if (attempts > 0 && Date.now() - started > task.timeoutMs / 2) break;
+    try {
+      await job.beforeCall?.();
+    } catch (error) {
+      if (fallback) return { ...fallback, attempts };
+      throw error;
+    }
     attempts++;
 
     let output: unknown;

@@ -4,6 +4,7 @@ import { structureSchemaForStyle, normalizeGeneratedNote, noteLanguage, type Not
 import { DETAILS, isOneOf, LANGUAGES, STYLES, TEMPLATES, type Language } from "../../shared/options.ts";
 import { charLength, detectLanguage, normalizeStructureSource } from "../../shared/text.ts";
 import { runJsonTask, type AiBinding } from "../ai.ts";
+import { enforceDailyAiLimit } from "../ai-quota.ts";
 import { AppError, jsonResponse, readJsonBody } from "../http.ts";
 import { buildStructureMessages } from "../prompts.ts";
 import type { RouteContext } from "../router.ts";
@@ -75,6 +76,7 @@ export async function generateNoteFromText(ctx: RouteContext, input: StructureRe
     normalize: (raw) => normalizeGeneratedNote(raw, input.text, input.style),
     check: (note) => (noteLanguage(note) === expected ? [] : [LANGUAGE_MISMATCH[input.language]]),
     invalidMessage: "无法生成有效的笔记结构，请重试。",
+    beforeCall: () => enforceDailyAiLimit(env, config.aiDailyLimit),
     onUsage: (attempts, usage) => {
       log.attempts = attempts;
       log.promptTokens = usage.promptTokens;

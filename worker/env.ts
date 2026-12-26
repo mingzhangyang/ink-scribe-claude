@@ -1,4 +1,4 @@
-/** Worker 绑定与环境变量。所有变量在 wrangler.jsonc 的 vars 中声明，均为字符串。 */
+/** Worker 绑定与环境变量。变量在 wrangler.jsonc 的 vars 中声明，均为字符串；密钥通过 `wrangler secret put` 设置。 */
 export interface Env {
   AI: Ai;
   ASSETS?: Fetcher;
@@ -22,6 +22,7 @@ export interface Env {
   AI_TIMEOUT_MS?: string;
   AI_MAX_RETRIES?: string;
   AI_GATEWAY_ID?: string;
+  AI_DAILY_LIMIT?: string;
   AI_MOCK?: string;
 
   MAX_INPUT_CHARS?: string;
@@ -35,4 +36,7 @@ export interface Env {
   API_RATE_LIMIT_PER_MINUTE?: string;
   ANON_PUBLISH_DAILY_LIMIT?: string;
   ANON_PUBLISH_DAILY_LIMIT_PER_CLIENT?: string;
+
+  /** Secret（`wrangler secret put`），用于计算发布者 IP 的 HMAC。 */
+  CLIENT_HASH_SECRET?: string;
 }

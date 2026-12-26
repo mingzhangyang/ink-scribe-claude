@@ -135,8 +135,8 @@
 | 409 | `IDEMPOTENCY_CONFLICT` | 同一个 `Idempotency-Key` 用于内容不同的发布请求 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 不是 `application/json` |
 | 422 | `VALIDATION_FAILED` | 发布/预检数据不符合完整契约；`error.issues` 为 `{ path, code, message }` 数组，按字段定位且不回显正文 |
-| 429 | `RATE_LIMITED` | 触发本服务限流（带 `Retry-After`） |
-| 429 | `AI_RATE_LIMITED` | Workers AI 额度或频率限制（带 `Retry-After`） |
+| 429 | `RATE_LIMITED` | 触发本服务限流，按客户端 IP 计数，IPv6 按 /64 网段（带 `Retry-After`） |
+| 429 | `AI_RATE_LIMITED` | 达到全站每日调用上限 `AI_DAILY_LIMIT`（`Retry-After` 为距离 UTC 0 点的秒数），或 Workers AI 额度、频率限制 |
 | 502 | `AI_OUTPUT_INVALID` | 修复重试后仍无法得到合规结构 |
 | 502/503 | `AI_UNAVAILABLE` | 模型不可用、容量不足或上游错误 |
 | 503 | `STORAGE_UNAVAILABLE` | 未配置 D1 绑定 |
