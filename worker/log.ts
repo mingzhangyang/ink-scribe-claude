@@ -20,6 +20,8 @@ export type RequestLog = {
   mock?: boolean;
   cached?: boolean;
   warnings?: number;
+  /** 首次输出超出长度上限，压缩篇幅重新生成后成功；仍不成功时错误码为 AI_OUTPUT_TRUNCATED。 */
+  truncated?: boolean;
   /** agent 路由上未带 API 密钥的调用。 */
   anonymous?: boolean;
 };

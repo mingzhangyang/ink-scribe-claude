@@ -61,8 +61,9 @@
     "AI_TIMEOUT_MS": "45000",
     "AI_MAX_RETRIES": "1",
     "AI_GATEWAY_ID": "",
-    // 全站每天（UTC）最多调用模型的次数，0 停用 AI 调用。按 Workers AI 预算调整。
+    // 每天（UTC）最多调用模型的次数：全站与每个客户端 IP，任一为 0 停用 AI 调用。全站上限按 Workers AI 预算调整。
     "AI_DAILY_LIMIT": "500",
+    "AI_DAILY_LIMIT_PER_CLIENT": "50",
     "MAX_INPUT_CHARS": "12000",
     "MAX_BODY_BYTES": "81920",
     "RATE_LIMIT_PER_MINUTE": "12",
@@ -82,7 +83,7 @@
   // - vars 与生产保持一致（修改上面的 vars 时同步修改这里），只把 PUBLIC_BASE_URL 留空，分享链接指向预览自己的地址；
   // - 限流使用独立的 namespace_id，预览流量不占用生产额度；
   // - 不绑定 D1：预览不读写生产的笔记与 API 密钥。编辑器与 AI 整理照常可用，图库为空，发布接口返回 503 STORAGE_UNAVAILABLE。
-  //   AI_DAILY_LIMIT 没有 D1 时按单个实例计数，只能提供有限保护。
+  //   AI_DAILY_LIMIT 与 AI_DAILY_LIMIT_PER_CLIENT 没有 D1 时按单个实例计数，只能提供有限保护。
   //   需要在预览中测试发布时，可另建数据库（npx wrangler d1 create ink-scribe-preview）并在这里加上 d1_databases。
   "previews": {
     "ai": { "binding": "AI" },
@@ -105,6 +106,7 @@
       "AI_MAX_RETRIES": "1",
       "AI_GATEWAY_ID": "",
       "AI_DAILY_LIMIT": "500",
+      "AI_DAILY_LIMIT_PER_CLIENT": "50",
       "MAX_INPUT_CHARS": "12000",
       "MAX_BODY_BYTES": "81920",
       "RATE_LIMIT_PER_MINUTE": "12",

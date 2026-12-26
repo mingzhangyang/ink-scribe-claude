@@ -1012,6 +1012,7 @@ await verifyEditorialComposition({ newPage, check, url: URL, outputDir: SP, open
     ["AI_TIMEOUT", 504, "AI 处理超时，请缩短文本或稍后重试。", "精简"],
     ["RATE_LIMITED", 429, "请求过于频繁，请稍后再试。", "一分钟"],
     ["AI_OUTPUT_INVALID", 502, "无法生成有效的笔记结构，请重试。", "重试"],
+    ["AI_OUTPUT_TRUNCATED", 502, "AI 的输出超出了单次长度上限，没有生成完整。", "精简"],
   ];
   for (const [code, status, message, hintWord] of cases) {
     await p4.route("**/api/structure", (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ error: { code, message, requestId: "r1" } }) }));
@@ -1022,6 +1023,27 @@ await verifyEditorialComposition({ newPage, check, url: URL, outputDir: SP, open
     check(`N-${code}`, `错误 ${code} 有可理解的提示`, text.includes(message) && text.includes(code) && text.includes(hintWord), text.replace(/\s+/g, " ").slice(0, 80));
     await p4.unroute("**/api/structure");
   }
+  // 输出被截断时，主按钮改为用“精简”重新生成；已经是精简时才是普通重试
+  const details = [];
+  await p4.route("**/api/structure", (route) => {
+    details.push(route.request().postDataJSON().detail);
+    return details.length === 1
+      ? route.fulfill({ status: 502, json: { error: { code: "AI_OUTPUT_TRUNCATED", message: "AI 的输出超出了单次长度上限，没有生成完整。", requestId: "r2" } } })
+      : route.fulfill({ json: {
+          note: { title: "压缩后的笔记", cues: [], sections: [{ heading: "", content: "压缩后的正文。", highlights: [] }], summary: "" },
+          meta: { requestId: "r3", model: "m", latencyMs: 1200, attempts: 2, warnings: [], condensed: true },
+        } });
+  });
+  const primary = p4.locator(".alert-error .alert-actions .btn").first();
+  const offered = await primary.innerText();
+  await primary.click();
+  await p4.waitForFunction(() => document.querySelector(".alert-error .alert-actions .btn")?.textContent === "重试");
+  await primary.click();
+  await p4.waitForSelector(".badge-ai");
+  const badge = await p4.locator(".badge-ai").innerText();
+  check("N-TRUNCATED", "输出被截断时可一键精简重试，压缩过的结果会标明", offered === "精简后重新生成" && details.join() === "concise,concise" && badge.includes("已压缩篇幅"), JSON.stringify({ offered, details, badge }));
+  await p4.unroute("**/api/structure");
+
   await p4.route("**/api/structure", (route) => route.abort("internetdisconnected"));
   await openInput(p4);
   await p4.getByRole("button", { name: /转化为手写笔记/ }).click();

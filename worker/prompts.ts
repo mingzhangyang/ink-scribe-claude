@@ -140,6 +140,10 @@ export function buildDoodleMessages(concept: string): { system: string; user: st
   return { system, user };
 }
 
+/** 上一次输出因超出长度上限而中断后，附在原请求末尾。 */
+export const TRUNCATED_NOTICE =
+  "注意：上一次的输出太长，在中途被截断。请重新输出一个完整的 JSON 对象，篇幅压缩到原来的一半左右：合并或删去次要条目，缩短每段文字。输出语言的要求不变。";
+
 export function buildRepairMessage(errors: string[]): string {
   return [
     "你上一次的输出无法通过校验：",

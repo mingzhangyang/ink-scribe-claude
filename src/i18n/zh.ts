@@ -194,10 +194,13 @@ export const zh = {
     toLong: "改为长图",
     condense: "精简后重新生成",
     condenseTitle: "以“精简”详略重新整理原文",
+    condensed: "AI 已压缩篇幅",
+    condensedTitle: "第一次的输出超出了 AI 的长度上限，这是压缩篇幅后重新整理的结果，可能比所选“详略”更短",
     loading: "AI 正在阅读并整理你的文字…",
     errorHints: {
       AI_TIMEOUT: "可以尝试把“详略”调为精简，或缩短原文。",
       AI_OUTPUT_INVALID: "模型这次没有给出合规的结构，重试通常可以解决。",
+      AI_OUTPUT_TRUNCATED: "直接重试通常还会超出。请把“详略”调为精简，或把原文分成几段分别整理。",
       AI_RATE_LIMITED: "AI 额度暂时用尽，可以先使用本地快速排版。",
       AI_UNAVAILABLE: "AI 服务暂时不可用，可以先使用本地快速排版。",
       RATE_LIMITED: "请求过于频繁，请稍等一分钟。",

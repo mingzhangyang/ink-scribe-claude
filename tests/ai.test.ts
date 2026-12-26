@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildModelInputs, extractModelOutput, parseJsonLoose, runJsonTask, upstreamErrorCode, type Usage } from "../worker/ai.ts";
+import { buildModelInputs, extractModelOutput, hitOutputLimit, parseJsonLoose, runJsonTask, upstreamErrorCode, type Usage } from "../worker/ai.ts";
 import { loadConfig } from "../worker/config.ts";
 import type { Env } from "../worker/env.ts";
 
@@ -108,7 +108,71 @@ describe("upstreamErrorCode", () => {
   });
 });
 
+describe("hitOutputLimit", () => {
+  it("trusts the stop reason and falls back to the token count", () => {
+    expect(hitOutputLimit({ choices: [{ finish_reason: "length" }] }, 0, 2048)).toBe(true);
+    expect(hitOutputLimit({ choices: [{ finish_reason: "stop" }] }, 2048, 2048)).toBe(false);
+    expect(hitOutputLimit({ response: "{", finish_reason: "length" }, 0, 2048)).toBe(true);
+    expect(hitOutputLimit({ status: "incomplete", incomplete_details: { reason: "max_output_tokens" } }, 0, 2048)).toBe(true);
+    expect(hitOutputLimit({ status: "incomplete", incomplete_details: { reason: "content_filter" } }, 2048, 2048)).toBe(false);
+    expect(hitOutputLimit({ response: "{" }, 2048, 2048)).toBe(true);
+    expect(hitOutputLimit({ choices: [{ finish_reason: null }] }, 2047, 2048)).toBe(false);
+    expect(hitOutputLimit("{", 0, 2048)).toBe(false);
+  });
+});
+
 describe("runJsonTask", () => {
+  const truncation = (outputs: Array<{ text: string; reason: string } | Error>, maxRetries = 1) => {
+    const calls: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    const task = { ...loadConfig(env({})).structure, maxRetries, timeoutMs: 60_000 };
+    const ai = {
+      run: async (_model: string, inputs: Record<string, unknown>) => {
+        calls.push(inputs as (typeof calls)[number]);
+        const output = outputs[calls.length - 1];
+        if (output instanceof Error) throw output;
+        return { choices: [{ message: { content: output.text }, finish_reason: output.reason }] };
+      },
+    };
+    const run = () => runJsonTask(ai, task, {
+      system: "SYSTEM",
+      user: "SOURCE",
+      schemaName: "x",
+      schema: {},
+      normalize: (raw: unknown) => ({ ok: true as const, value: raw as string, warnings: [] }),
+      check: (value) => (value === "wrong" ? ["wrong language"] : []),
+      invalidMessage: "invalid",
+    });
+    return { run, calls };
+  };
+
+  it("asks for a shorter note from the source instead of repairing output that was cut off", async () => {
+    const { run, calls } = truncation([{ text: '{"title":"PARTIAL', reason: "length" }, { text: '"short"', reason: "stop" }]);
+    expect(await run()).toMatchObject({ value: "short", attempts: 2, condensed: true });
+    expect(calls[1].messages.map((message) => message.role)).toEqual(["system", "user"]);
+    expect(calls[1].messages[1].content).toMatch(/^SOURCE\n\n.*被截断.*压缩/);
+    expect(JSON.stringify(calls[1])).not.toContain("PARTIAL");
+  });
+
+  it("tells output that stays too long apart from output that is merely invalid", async () => {
+    const cut = { text: '{"title":"', reason: "length" };
+    const broken = { text: "not json", reason: "stop" };
+    await expect(truncation([cut, cut]).run()).rejects.toMatchObject({ code: "AI_OUTPUT_TRUNCATED", status: 502 });
+    await expect(truncation([broken, cut]).run()).rejects.toMatchObject({ code: "AI_OUTPUT_TRUNCATED" });
+    await expect(truncation([cut, broken]).run()).rejects.toMatchObject({ code: "AI_OUTPUT_INVALID" });
+    await expect(truncation([cut], 0).run()).rejects.toMatchObject({ code: "AI_OUTPUT_TRUNCATED" });
+    await expect(truncation([cut, new Error("Request timed out")]).run()).rejects.toMatchObject({ code: "AI_TIMEOUT" });
+  });
+
+  it("keeps complete JSON that ends exactly at the limit, and a usable result when its repair is cut off", async () => {
+    const complete = truncation([{ text: '"done"', reason: "length" }]);
+    const result = await complete.run();
+    expect(result).toMatchObject({ value: "done", attempts: 1, warnings: [] });
+    expect(result.condensed).toBeFalsy();
+    const kept = await truncation([{ text: '"wrong"', reason: "stop" }, { text: '"cu', reason: "length" }]).run();
+    expect(kept).toMatchObject({ value: "wrong", attempts: 2, warnings: ["wrong language"] });
+    expect(kept.condensed).toBeFalsy();
+  });
+
   it("reports accumulated usage even when every attempt is invalid", async () => {
     const task = { ...loadConfig(env({})).structure, maxRetries: 1, timeoutMs: 60_000 };
     const ai = { run: async () => ({ response: "not json", usage: { prompt_tokens: 100, completion_tokens: 20 } }) };

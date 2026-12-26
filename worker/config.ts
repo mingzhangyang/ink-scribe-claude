@@ -1,3 +1,4 @@
+import type { DailyAiLimits } from "./ai-quota.ts";
 import type { Env } from "./env.ts";
 
 /**
@@ -73,8 +74,8 @@ export type AppConfig = {
   mock: boolean;
   structure: AiTaskConfig;
   doodle: AiTaskConfig;
-  /** 全站每个 UTC 日的模型调用上限；0 停用 AI 调用。 */
-  aiDailyLimit: number;
+  /** 每个 UTC 日的模型调用上限：全站与每个客户端（按 IP）；任一为 0 停用 AI 调用。 */
+  aiDailyLimits: DailyAiLimits;
   maxInputChars: number;
   maxBodyBytes: number;
   rateLimitPerMinute: number;
@@ -151,7 +152,10 @@ export function loadConfig(env: Env): AppConfig {
     mock: bool(env.AI_MOCK, false),
     structure: { ...base, model, profile: resolveProfile(model, env) },
     doodle: { ...base, model: doodleModel, profile: resolveProfile(doodleModel, env), maxOutputTokens: Math.min(base.maxOutputTokens, 1200) },
-    aiDailyLimit: int(env.AI_DAILY_LIMIT, 500, 0, 10_000_000),
+    aiDailyLimits: {
+      site: int(env.AI_DAILY_LIMIT, 500, 0, 10_000_000),
+      client: int(env.AI_DAILY_LIMIT_PER_CLIENT, 50, 0, 10_000_000),
+    },
     maxInputChars,
     // 请求体上限至少能容纳“字数上限”的文本：JSON 中每个汉字最多被转义为 6 字节（\uXXXX）
     maxBodyBytes: Math.max(int(env.MAX_BODY_BYTES, 81_920, 4_096, 1_048_576), maxInputChars * 6 + 8_192),

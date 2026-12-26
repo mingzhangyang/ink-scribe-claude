@@ -43,6 +43,7 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
   const [dismissedReplacement, setDismissedReplacement] = useState<typeof replaced>(null);
   const leftStickers = replaced && stickers.length === 0 ? replaced.stickers.length : 0;
   const hasInput = useNoteStore((s) => s.input.text.trim().length > 0);
+  const detail = useNoteStore((s) => s.input.detail);
   const t = useT();
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -114,10 +115,13 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
   // 原文仍在输入框中时，可以用“精简”档位重新整理来压缩内容
   const canCondense = hasInput && (source === "ai" || source === "local") && status !== "loading";
   function condense() {
-    const { setInput } = useNoteStore.getState();
-    setInput({ detail: "concise" });
-    if (source === "local") generateLocally();
-    else void generateNote();
+    if (source !== "local") return retryConcisely();
+    useNoteStore.getState().setInput({ detail: "concise" });
+    generateLocally();
+  }
+  function retryConcisely() {
+    useNoteStore.getState().setInput({ detail: "concise" });
+    void generateNote();
   }
 
   if (!note) return null;
@@ -135,9 +139,15 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
             </small>
           </div>
           <div className="alert-actions">
-            <button type="button" className="btn btn-small" onClick={() => void generateNote()}>
-              {t.workspace.retry}
-            </button>
+            {error.code === "AI_OUTPUT_TRUNCATED" && detail !== "concise" ? (
+              <button type="button" className="btn btn-small" onClick={retryConcisely} title={t.workspace.condenseTitle}>
+                {t.workspace.condense}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-small" onClick={() => void generateNote()}>
+                {t.workspace.retry}
+              </button>
+            )}
             <button type="button" className="btn btn-small btn-secondary" onClick={generateLocally}>
               {t.workspace.localFallback}
             </button>
@@ -192,8 +202,8 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
           {source === "local" ? <span className="badge badge-muted">{t.workspace.local}</span> : null}
           {source === "shared" ? <span className="badge badge-muted">{t.workspace.shared}</span> : null}
           {source === "ai" && meta ? (
-            <span className="badge badge-ai" title={t.workspace.model(meta.model)}>
-              {meta.mock ? t.workspace.mock : t.workspace.ai((meta.latencyMs / 1000).toFixed(1))}
+            <span className="badge badge-ai" title={meta.condensed ? t.workspace.condensedTitle : t.workspace.model(meta.model)}>
+              {meta.mock ? t.workspace.mock : meta.condensed ? t.workspace.condensed : t.workspace.ai((meta.latencyMs / 1000).toFixed(1))}
             </span>
           ) : null}
         </div>

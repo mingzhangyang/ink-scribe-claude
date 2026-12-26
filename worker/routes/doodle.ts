@@ -2,7 +2,7 @@ import type { DoodleResponse } from "../../shared/api.ts";
 import { DOODLE_JSON_SCHEMA, normalizeDoodleSpec, type DoodleSpec } from "../../shared/doodle.ts";
 import { charLength, cleanText } from "../../shared/text.ts";
 import { runJsonTask, type AiBinding } from "../ai.ts";
-import { enforceDailyAiLimit } from "../ai-quota.ts";
+import { enforceDailyAiLimits } from "../ai-quota.ts";
 import { AppError, jsonResponse, readJsonBody } from "../http.ts";
 import { buildDoodleMessages } from "../prompts.ts";
 import type { RouteContext } from "../router.ts";
@@ -117,7 +117,7 @@ export async function handleDoodle(ctx: RouteContext): Promise<Response> {
     schema: DOODLE_JSON_SCHEMA as unknown as Record<string, unknown>,
     normalize: normalizeDoodleSpec,
     invalidMessage: "无法生成有效的插图，请重试或使用内置插图。",
-    beforeCall: () => enforceDailyAiLimit(env, config.aiDailyLimit),
+    beforeCall: () => enforceDailyAiLimits(env, request, config.aiDailyLimits),
     onUsage: (attempts, usage) => {
       log.attempts = attempts;
       log.promptTokens = usage.promptTokens;
@@ -125,6 +125,7 @@ export async function handleDoodle(ctx: RouteContext): Promise<Response> {
     },
   });
   log.warnings = result.warnings.length;
+  if (result.condensed) log.truncated = true;
 
   if (cache && cacheKey) {
     // 只缓存经过校验的图元，不缓存概念文本

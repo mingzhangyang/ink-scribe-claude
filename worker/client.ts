@@ -43,9 +43,10 @@ let warnedMissingSecret = false;
 /**
  * 写入 D1 的客户端标识。IPv4 只有约 43 亿个，不带密钥的哈希可以逐个试算还原；
  * 配置 CLIENT_HASH_SECRET 后使用 HMAC，只拿到数据库无法还原。未配置时沿用不带密钥的哈希，免密钥发布不中断。
+ * purpose 不同时，同一客户端的哈希也不同，用途之间无法互相关联。
  */
-export async function clientHash(env: Env, request: Request): Promise<string> {
-  const subject = `anonymous-client:${clientKey(request)}`;
+export async function clientHash(env: Env, request: Request, purpose = "anonymous-client"): Promise<string> {
+  const subject = `${purpose}:${clientKey(request)}`;
   const secret = env.CLIENT_HASH_SECRET?.trim();
   if (!secret) {
     if (!warnedMissingSecret) console.warn(JSON.stringify({ event: "config.missing_client_hash_secret" }));

@@ -32,9 +32,9 @@ agent 发布必须提供 `schemaVersion: 1` 与完整 `note`，不接受原文 `
 
 ### AI 每日上限与客户端哈希清理
 
-`0008_ai_usage.sql` 添加 `ai_usage` 表，记录每个 UTC 日的模型调用次数，不含请求、客户端或内容信息。只新增表，旧 Worker 不受影响。若新 Worker 先于迁移上线，AI 整理照常可用，但每日上限暂时按单个 Worker 实例计数。
+`0008_ai_usage.sql` 添加 `ai_usage` 表，记录每个 UTC 日的全站模型调用次数。`0009_ai_client_usage.sql` 添加 `ai_client_usage` 表，记录当天每个客户端的调用次数；客户端以含日期的 IP 哈希标识，不同日期之间、与发布记录之间都无法关联，每日任务删除之前日期的记录。两张表都不含请求或内容信息。只新增表，旧 Worker 不受影响。若新 Worker 先于迁移上线，AI 整理照常可用，但每日上限暂时按单个 Worker 实例计数。
 
-这一版起 IPv6 客户端按 /64 网段识别，发布者的哈希改用 `CLIENT_HASH_SECRET` 计算（见下文 [Secret](#secret)）。哈希的算法、密钥改变后，旧哈希不再匹配：受影响客户端的 24 小时发布次数重新计算（全站上限不受影响）；改变前发出、改变后重试的免密钥发布会被当作新请求。每日任务清除发布满 30 天的哈希，包括之前写入的不带密钥的哈希。
+这一版起 IPv6 客户端按 /64 网段识别，客户端的哈希改用 `CLIENT_HASH_SECRET` 计算（见下文 [Secret](#secret)）。哈希的算法、密钥改变后，旧哈希不再匹配：受影响客户端的 24 小时发布次数重新计算（全站上限不受影响）；改变前发出、改变后重试的免密钥发布会被当作新请求。每日任务清除发布满 30 天的哈希，包括之前写入的不带密钥的哈希。
 
 ## 配置项
 
@@ -49,10 +49,11 @@ agent 发布必须提供 `schemaVersion: 1` 与完整 `note`，不接受原文 `
 }
 ```
 
-每日上限 `AI_DAILY_LIMIT` 默认 500 次，按 Workers AI 的预算调整。它是全站共用的：单个客户端受每分钟限流约束，但持续调用仍可能用完当天的次数。查看用量：
+每日上限 `AI_DAILY_LIMIT` 默认全站 500 次，按 Workers AI 的预算调整；其中每个客户端最多 `AI_DAILY_LIMIT_PER_CLIENT`（默认 50）次，避免一个人用完全站的次数。客户端按 IP 识别，学校、公司或移动网络中共用出口 IP 的用户合并计算，若常有正常用户触发，应调高这一项。查看用量与当天用满的客户端数：
 
 ```bash
 npx wrangler d1 execute ink-scribe --remote --command "SELECT * FROM ai_usage ORDER BY day DESC LIMIT 14"
+npx wrangler d1 execute ink-scribe --remote --command "SELECT COUNT(*) AS clients, SUM(calls >= 50) AS at_limit FROM ai_client_usage WHERE day = date('now')"
 ```
 
 ### Secret
@@ -63,7 +64,7 @@ AI 通过 binding 调用，不需要 API Key。建议设置一个 Secret：
 openssl rand -base64 32 | npx wrangler secret put CLIENT_HASH_SECRET
 ```
 
-它是计算发布者 IP 哈希的密钥，只需设置一次，之后的部署会保留。IPv4 地址只有约 43 亿个，不带密钥的哈希可以在几小时内遍历还原；使用密钥后，只拿到数据库无法还原。未设置时免密钥发布照常工作，但仍使用不带密钥的哈希，并在 Workers Logs 中记录 `config.missing_client_hash_secret`。更换密钥的影响与上一节的哈希改变相同。
+它是计算客户端 IP 哈希的密钥，用于免密钥发布与 AI 每日上限，只需设置一次，之后的部署会保留。IPv4 地址只有约 43 亿个，不带密钥的哈希可以在几小时内遍历还原；使用密钥后，只拿到数据库无法还原。未设置时免密钥发布照常工作，但仍使用不带密钥的哈希，并在 Workers Logs 中记录 `config.missing_client_hash_secret`。更换密钥的影响与上一节的哈希改变相同，另外当天各客户端的 AI 调用次数会重新计算。
 
 ### 绑定
 
@@ -82,7 +83,7 @@ openssl rand -base64 32 | npx wrangler secret put CLIENT_HASH_SECRET
 - **Build command** 设为 `npm run build`。`wrangler.jsonc` 中的 `assets` 没有 `directory`，完整的部署配置由 `vite build` 生成到 `dist/ink_scribe/wrangler.json`；跳过构建直接运行 wrangler 会报 `The assets property … is missing the required directory property`。
 - 生产分支的 **Deploy command** 设为 `npm run db:migrate:remote && npx wrangler deploy`。合并到生产分支会直接部署，先应用 D1 迁移，新 Worker 上线时表结构才已就绪；迁移失败时不会部署。构建使用的 API Token 需要 D1 编辑权限，wrangler 在非交互环境中自动确认迁移。迁移执行到新 Worker 上线之间旧 Worker 仍在运行，因此迁移要保持向后兼容（如只加带默认值的列）。
 - 其他分支的部署命令保持默认 `npx wrangler preview`（Worker Previews）。
-- 预览使用 `wrangler.jsonc` 中的 `previews` 块：变量与生产一致但 `PUBLIC_BASE_URL` 为空，限流使用独立的命名空间，**不绑定 D1**，因此预览不会读写生产的笔记与 API 密钥（图库为空，发布接口返回 503），`AI_DAILY_LIMIT` 也只能按单个实例计数。修改顶层 `vars` 时要同步修改 `previews.vars`。
+- 预览使用 `wrangler.jsonc` 中的 `previews` 块：变量与生产一致但 `PUBLIC_BASE_URL` 为空，限流使用独立的命名空间，**不绑定 D1**，因此预览不会读写生产的笔记与 API 密钥（图库为空，发布接口返回 503），AI 每日上限也只能按单个实例计数。修改顶层 `vars` 时要同步修改 `previews.vars`。
 
 ### 自定义域名
 
@@ -123,7 +124,7 @@ GROUP BY model
 - [ ] 确认 `ratelimits.namespace_id` 不与账户内其他 Worker 冲突，必要时调整阈值
 - [ ] 若前端会被其他域名嵌入或调用，配置 `ALLOWED_ORIGINS`
 - [ ] 创建 D1 并执行 `npm run db:migrate:remote`；确认 `https://scribe.orangely.xyz` 与 `https://ink-scribe.orangely.xyz` 都可访问；用 `npm run keys -- create --remote` 发放密钥，按 [publishing.md](publishing.md) 发布一条测试笔记，确认链接可打开、出现在图库
-- [ ] 设置 `CLIENT_HASH_SECRET`，并按预算调整 `AI_DAILY_LIMIT`
+- [ ] 设置 `CLIENT_HASH_SECRET`，并按预算调整 `AI_DAILY_LIMIT` 与 `AI_DAILY_LIMIT_PER_CLIENT`
 - [ ] 根据预算决定是否开启 `DOODLE_API_ENABLED`、`METRICS` 与 AI Gateway
 - [ ] 在 Chrome、Safari、Firefox 上各导出一次 PNG/JPG 并测试“复制到剪贴板”
 - [ ] 在真机 iPhone / iPad 的 Safari 上点“下载图片”，确认分享面板中有“存储图像”，且图片进入“照片”
@@ -136,8 +137,9 @@ GROUP BY model
 | `npm run dev` 报 `CLOUDFLARE_API_TOKEN` 相关错误 | AI binding 只能远程执行，需要先 `wrangler login`；离线开发请用 `npm run dev:mock` |
 | 接口返回 `AI_UNAVAILABLE`（502） | 模型 ID 不存在或输入参数不被该模型接受：检查 `AI_MODEL`，或调整 `AI_API_STYLE` / `AI_RESPONSE_FORMAT` / `AI_EXTRA_PARAMS`；Workers Logs 中的 `upstreamCode` 是上游错误编号 |
 | 频繁 `AI_OUTPUT_INVALID` | 该模型对 JSON Schema 遵循较差：换用 `json_object` 或更强的模型，参考评测结果 |
-| `AI_RATE_LIMITED` | Workers Logs 中有 `ai.daily_limit_reached`：达到 `AI_DAILY_LIMIT`，UTC 0 点恢复，也可以调高后重新部署。没有该日志：Workers AI 免费额度用尽或触发平台限流 |
-| 日志中有 `ai.daily_limit_fallback` | 无法写入 D1 的 `ai_usage` 表（迁移 `0008` 未应用或 D1 故障），每日上限暂时按单个实例计数 |
+| 频繁 `AI_OUTPUT_TRUNCATED`，或 `api.request` 日志中常见 `truncated: true` | 模型输出超出 `AI_MAX_OUTPUT_TOKENS`：调高该值（会增加单次成本），或换用更能控制篇幅的模型 |
+| `AI_RATE_LIMITED` | Workers Logs 中有 `ai.daily_limit_reached`：`scope` 为 `site` 时达到 `AI_DAILY_LIMIT`，为 `client` 时该客户端达到 `AI_DAILY_LIMIT_PER_CLIENT`；UTC 0 点恢复，也可以调高后重新部署。没有该日志：Workers AI 免费额度用尽或触发平台限流 |
+| 日志中有 `ai.daily_limit_fallback` | 无法写入 D1 的 `ai_usage` 或 `ai_client_usage` 表（迁移 `0008`、`0009` 未应用或 D1 故障），每日上限暂时按单个实例计数 |
 | 发布或预检返回 `422 VALIDATION_FAILED` | 检查 `error.issues` 的字段路径；必须提供 `schemaVersion: 1` 与完整 `note`，移除原文 `text`，不能依赖服务补齐或截断正文 |
 | 发布成功但固定尺寸无法导出 | 数据契约通过不代表页面能容纳全文；等待字体完成后检查排版提示，缩短内容、选择长图或使用默认 `appearance.overflow: "expand"` |
 | 导出图片中文字体缺失 | 字体分片下载失败或被浏览器扩展拦截；导出前会等待 `document.fonts` 加载完成 |

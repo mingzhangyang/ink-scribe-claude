@@ -20,6 +20,8 @@ export type ResponseMeta = {
   /** true 表示结果来自本地启发式整理（AI_MOCK 开发模式），未调用 Workers AI。 */
   mock?: boolean;
   cached?: boolean;
+  /** 模型首次输出超出长度上限，结果是压缩篇幅后重新生成的。 */
+  condensed?: boolean;
 };
 
 export type StructureResponse = {
@@ -61,6 +63,7 @@ export const ERROR_CODES = [
   "AI_RATE_LIMITED",
   "AI_UNAVAILABLE",
   "AI_OUTPUT_INVALID",
+  "AI_OUTPUT_TRUNCATED",
   "INTERNAL_ERROR",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

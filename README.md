@@ -104,11 +104,12 @@ docs/        API、部署、模型评测、字体与导出说明
 | `AI_RESPONSE_FORMAT` | 按模型 | `json_schema` / `openai_json_schema` / `json_object` / `none` |
 | `AI_EXTRA_PARAMS` | 按模型 | 合并进模型输入的 JSON，例如 `{"reasoning_effort":"low"}` |
 | `AI_TEMPERATURE` | `0.3` | 采样温度 |
-| `AI_MAX_OUTPUT_TOKENS` | `2048` | 输出 token 上限（插图接口最多 1200） |
+| `AI_MAX_OUTPUT_TOKENS` | `2048` | 输出 token 上限（插图接口最多 1200）；输出超出时会要求模型压缩篇幅重新生成一次 |
 | `AI_TIMEOUT_MS` | `45000` | 单次模型调用超时 |
 | `AI_MAX_RETRIES` | `1` | 输出不合规或上游繁忙时的修复/重试次数（仅在前一半时间预算内重试） |
 | `AI_GATEWAY_ID` | 空 | 可选，经 AI Gateway 调用（默认关闭网关正文日志） |
 | `AI_DAILY_LIMIT` | `500` | 全站每天（UTC，北京时间早上 8 点起算）最多调用模型的次数，修复重试另计一次；达到后返回 `AI_RATE_LIMITED`，编辑器提供本地快速排版。`0` 停用 AI 调用 |
+| `AI_DAILY_LIMIT_PER_CLIENT` | `50` | 其中每个客户端 IP（IPv6 按 /64 网段）每天最多调用模型的次数，共用出口 IP 的用户合并计算。`0` 停用 AI 调用；不需要单独限制时设为不小于 `AI_DAILY_LIMIT` 的值 |
 | `MAX_INPUT_CHARS` | `12000` | 原文最大字数 |
 | `MAX_BODY_BYTES` | `81920` | 请求体字节上限（流式读取时强制执行）；实际取值不低于 `MAX_INPUT_CHARS × 6 + 8KB`，保证转义为 `\uXXXX` 的中文 JSON 也能完整发送 |
 | `RATE_LIMIT_PER_MINUTE` | `12` | 未配置 Rate Limiting 绑定时的单实例内存限流阈值 |
@@ -121,7 +122,7 @@ docs/        API、部署、模型评测、字体与导出说明
 | `ANON_PUBLISH_DAILY_LIMIT` | `500` | 24 小时内全站免密钥发布的上限；`0` 关闭免密钥发布 |
 | `ANON_PUBLISH_DAILY_LIMIT_PER_CLIENT` | `20` | 24 小时内每个客户端 IP（IPv6 按 /64 网段）免密钥发布的上限；`0` 关闭免密钥发布 |
 
-另有一个建议设置的 Secret `CLIENT_HASH_SECRET`，用于保护发布者 IP 的哈希，见 [docs/deployment.md](docs/deployment.md#secret)。
+另有一个建议设置的 Secret `CLIENT_HASH_SECRET`，用于保护客户端 IP 的哈希，见 [docs/deployment.md](docs/deployment.md#secret)。
 
 “按模型”的默认值来自 [`worker/config.ts`](worker/config.ts) 中的 `MODEL_PROFILES`，覆盖了 Qwen、Llama、Mistral、Gemma、GLM、DeepSeek、gpt-oss 等候选模型的调用约定。
 
@@ -131,7 +132,7 @@ docs/        API、部署、模型评测、字体与导出说明
 - 整理接口不把原文和模型输出写入发布数据库，应用日志与 Analytics Engine 指标只记录长度、耗时、token 数、错误码等元数据（有单元测试保证应用日志不含原文）。基础设施的数据处理与保留另见 `/privacy`。
 - 网页生成的模型输出经过规范化：只保留契约字段、清理 HTML/控制字符、限制长度与数量，重点词必须逐字出现在正文中。agent 发布采用单独的严格契约；不合规数据返回带字段路径的 `422`，不会静默截断或丢弃内容。
 - 插图只接受受限图元规格；SVG 由本地生成器以 React 元素渲染，不使用 `innerHTML`，不允许脚本、事件处理器、外部资源或 URL。
-- AI 接口检查 `Origin`，拒绝其他站点借用浏览器调用；按客户端 IP 限流（IPv6 按 /64 网段），并有全站每日调用上限；静态资源带 CSP 等安全响应头（[`public/_headers`](public/_headers)）。
+- AI 接口检查 `Origin`，拒绝其他站点借用浏览器调用；按客户端 IP 限流（IPv6 按 /64 网段），并有全站与每个客户端的每日调用上限；静态资源带 CSP 等安全响应头（[`public/_headers`](public/_headers)）。
 - 上传的文件只在浏览器内解析（PDF 使用按需加载的 pdf.js，CMap 文件同源提供），文件本身不会发送到服务器。
 - 免密钥发布只能 `unlisted`，按 IP 限流并有每日上限；只保存客户端 IP 的哈希（设置 `CLIENT_HASH_SECRET` 后为 HMAC，30 天后清除）与 `manageToken` 的哈希。API 密钥同样只存哈希、可吊销。发布必传契约版本和完整结构，不接收原文。笔记 ID 为 128 位随机数，`unlisted` 笔记不进入图库并带 `noindex`，持有链接者仍可读取；新作品入库与读取均按其契约版本校验。
 - 编辑器默认将原文、笔记、样式、贴纸与插图作为草稿保存在本机 IndexedDB，不自动同步服务器；刷新后自动恢复。可随时“删除草稿并停止保存”，移除保存的文档并关闭自动保存；关闭状态、当前画面和 localStorage 偏好仍保留。选择 AI 整理时仍会发送输入文字。
