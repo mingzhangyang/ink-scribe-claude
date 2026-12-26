@@ -101,6 +101,9 @@ export function StickerPanel({ doodleEnabled }: { doodleEnabled: boolean }) {
   const moveLayer = useNoteStore((s) => s.moveStickerLayer);
   const clearStickers = useNoteStore((s) => s.clearStickers);
   const setAiDoodle = useNoteStore((s) => s.setAiDoodle);
+  const endTransaction = useNoteStore((s) => s.endDiagramTransaction);
+  // 拖动一次滑块是一步历史
+  const endOfDrag = { onPointerUp: endTransaction, onPointerCancel: endTransaction, onKeyUp: endTransaction, onBlur: endTransaction };
   const selected = stickers.find((s) => s.id === selectedId) ?? null;
   const selectedDecor = selected && isDecorStickerType(selected.type) ? selected.type : null;
   const category = usePreferences((p) => p.stickerCategory);
@@ -327,7 +330,8 @@ export function StickerPanel({ doodleEnabled }: { doodleEnabled: boolean }) {
                 min={-180}
                 max={180}
                 value={selected.rotation}
-                onChange={(e) => updateSticker(selected.id, { rotation: Number(e.target.value) })}
+                onChange={(e) => updateSticker(selected.id, { rotation: Number(e.target.value) }, `sticker-rotation:${selected.id}`)}
+                {...endOfDrag}
               />
             </label>
             <label className="field range-field">
@@ -340,7 +344,8 @@ export function StickerPanel({ doodleEnabled }: { doodleEnabled: boolean }) {
                 max={3}
                 step={0.05}
                 value={selected.scale}
-                onChange={(e) => updateSticker(selected.id, { scale: Number(e.target.value) })}
+                onChange={(e) => updateSticker(selected.id, { scale: Number(e.target.value) }, `sticker-scale:${selected.id}`)}
+                {...endOfDrag}
               />
             </label>
             <div className="button-row">

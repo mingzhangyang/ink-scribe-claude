@@ -3,7 +3,7 @@ import type { NoteStructure } from "../shared/note.ts";
 import { editorialFromNote } from "../shared/editorial.ts";
 import { nativeEditorialNote } from "../shared/native-editorial.ts";
 import { canDuplicateSection, duplicateSection, insertDiagram, removeSection, reorderSection, setDiagramCaption, updateTemplateParams } from "../src/diagrams/editor.ts";
-import { useNoteStore } from "../src/state/store.ts";
+import { DEFAULT_SETTINGS, useNoteStore } from "../src/state/store.ts";
 
 function original(): NoteStructure {
   return {
@@ -27,7 +27,7 @@ describe("D3 history: bounded and document-scoped", () => {
     store.updateDiagram((note) => insertDiagram(note, 0, "inclined-plane"));
     const inserted = useNoteStore.getState().note;
     expect(inserted?.diagrams).toHaveLength(1);
-    expect(useNoteStore.getState().diagramUndo).toEqual([previous]);
+    expect(useNoteStore.getState().diagramUndo.map((entry) => entry.note)).toEqual([previous]);
     useNoteStore.getState().undoDiagram();
     expect(useNoteStore.getState().note).toEqual(previous);
     expect(useNoteStore.getState().diagramRedo).toHaveLength(1);
@@ -63,11 +63,11 @@ describe("D3 history: bounded and document-scoped", () => {
     expect(useNoteStore.getState().note?.diagrams?.[0].caption).toBe("Revision 43");
   });
 
-  it("clears history when a new note is generated or loaded", () => {
+  it("clears history when another document is loaded", () => {
     useNoteStore.getState().updateDiagram((note) => insertDiagram(note, 0, "right-triangle"));
     expect(useNoteStore.getState().diagramUndo).toHaveLength(1);
     const replacement = { ...original(), title: "New note" };
-    useNoteStore.getState().setResult(replacement, null, "local");
+    useNoteStore.getState().loadShared({ note: replacement, settings: DEFAULT_SETTINGS, stickers: [], doodle: null });
     expect(useNoteStore.getState().note).toEqual(replacement);
     expect(useNoteStore.getState().diagramUndo).toHaveLength(0);
     expect(useNoteStore.getState().diagramRedo).toHaveLength(0);

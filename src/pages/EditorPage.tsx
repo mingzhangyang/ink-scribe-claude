@@ -25,6 +25,12 @@ type TabId = (typeof TABS)[number];
 const ContentEditor = lazy(() => import("../components/ContentEditor.tsx").then(m => ({ default: m.ContentEditor })));
 const StickerPanel = lazy(() => import("../components/StickerPanel.tsx").then(m => ({ default: m.StickerPanel })));
 
+/** 文字输入框有浏览器自带的撤销，快捷键留给它；滑块、勾选框等没有。 */
+function isTextEntry(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement
+    && (target.isContentEditable || target.matches("textarea, input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=file])"));
+}
+
 export function EditorPage({ config, headerActions, onToast }: {
   config: PublicConfig;
   headerActions: HTMLElement | null;
@@ -69,6 +75,11 @@ export function EditorPage({ config, headerActions, onToast }: {
     matches.forEach(el => el.classList.add("content-editor-selected"));
     return () => matches.forEach(el => el.classList.remove("content-editor-selected"));
   }, [tab, selectedId, note, layout]);
+
+  // Tabs share one scrolling panel: start each at the top instead of the previous tab's offset.
+  useLayoutEffect(() => {
+    panelRef.current?.closest(".side-panel")?.scrollTo(0, 0);
+  }, [tab]);
 
   // Only explicit location requests scroll; typing, history navigation and
   // ordinary focus changes must not pull the panel away from the user's field.
@@ -194,6 +205,21 @@ export function EditorPage({ config, headerActions, onToast }: {
     }
   }
 
+  // Ctrl/⌘+Z 撤销内容、贴纸与重新生成。弹窗内的按键不会冒泡到这里；示意图编辑器自己处理过的按键已阻止默认行为
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || isTextEntry(event.target)) return;
+      const key = event.key.toLowerCase();
+      const { undoDiagram, redoDiagram } = useNoteStore.getState();
+      if (key === "z" && !event.shiftKey) undoDiagram();
+      else if (key === "z" || (key === "y" && event.ctrlKey)) redoDiagram();
+      else return;
+      event.preventDefault();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const openInput = () => setInputOpen(true);
   const closeInput = () => setInputOpen(false);
 
@@ -202,6 +228,8 @@ export function EditorPage({ config, headerActions, onToast }: {
     openInput();
     void importFile(file);
   }
+
+  const mobileTabLabel = (id: TabId) => id === "export" ? t.editor.saveExport : t.editor.tabs[id];
 
   function onSubmitted() {
     closeInput();
@@ -231,9 +259,9 @@ export function EditorPage({ config, headerActions, onToast }: {
       {/* 宽屏上“撰写”位于顶栏菜单左侧，窄屏上固定在屏幕底部 */}
       {headerActions ? createPortal(<InputTrigger onOpen={openInput} />, headerActions) : null}
       {hasNote ? <Workspace pageRef={pageRef} fit={fit} onFitChange={setFit} onEditInput={openInput} onToast={onToast} /> : <section className="workspace" />}
-      <aside id="editor-tools" className="panel side-panel" aria-label={t.editor.panelLabel}>
+      <aside id="editor-tools" className="panel side-panel" data-tab={tab} aria-label={t.editor.panelLabel}>
         <div className="mobile-panel-heading">
-          <strong>{t.editor.tabs[tab]}</strong>
+          <strong>{mobileTabLabel(tab)}</strong>
           <button type="button" className="icon-btn" aria-label={t.input.close} onClick={() => setPanelOpen(false)}>×</button>
         </div>
         <div className="desktop-creation-guide"><CreationGuide fit={fit} onCompose={openInput} onExport={() => {
@@ -293,7 +321,7 @@ export function EditorPage({ config, headerActions, onToast }: {
             <svg viewBox="0 0 24 24" aria-hidden="true">
               {id === "style" ? <path d="M4 7h16M4 17h16M8 4v6m8 4v6" /> : id === "stickers" ? <path d="M20 14V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9l6-7Zm-6 7v-5a2 2 0 0 1 2-2h4M8 8h.01M14 8h.01M8 12q3 3 6 0" /> : id === "content" ? <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" /> : <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />}
             </svg>
-            <span>{t.editor.tabs[id]}</span>
+            <span>{mobileTabLabel(id)}</span>
           </button>
         ))}
       </div>

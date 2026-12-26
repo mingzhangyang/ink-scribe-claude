@@ -230,6 +230,48 @@ describe("library in the editor", () => {
     expect(c.store.getState().libraryLink?.id).toBe(link.id);
   });
 
+  it("reconnects the library entry when undoing back to the note it belongs to", async () => {
+    const c = await boot();
+    c.store.getState().loadDocument(document, null);
+    await c.saveToLibrary();
+    const link = c.store.getState().libraryLink!;
+
+    // Other source text makes a separate note, so saving it must not touch the first entry.
+    c.store.getState().setInput({ text: "另一篇文章" });
+    c.store.getState().setResult(edited("第二篇").note!, null, "local");
+    await c.saveToLibrary();
+    const second = c.store.getState().libraryLink!;
+    expect(second.id).not.toBe(link.id);
+
+    c.store.getState().undoDiagram();
+    expect(c.store.getState()).toMatchObject({ note: { title: "读书笔记" }, stickers: document.stickers, libraryLink: link, input: { text: "另一篇文章" } });
+    // Redo returns to the second note and its own entry.
+    c.store.getState().redoDiagram();
+    expect(c.store.getState()).toMatchObject({ note: { title: "第二篇" }, stickers: [], libraryLink: second });
+    c.store.getState().undoDiagram();
+    await c.checkLibraryLink(true);
+    c.store.getState().updateNote((note) => ({ ...note, title: "恢复后修改" }));
+    await c.saveToLibrary();
+    expect((await getEntry(link.id))?.title).toBe("恢复后修改");
+    expect((await getEntry(second.id))?.title).toBe("第二篇");
+  });
+
+  it("keeps the latest revision when undoing a regeneration of the same text", async () => {
+    const c = await boot();
+    c.store.getState().loadDocument(document, null);
+    await c.saveToLibrary();
+    c.store.getState().setResult(edited("重新生成").note!, null, "local");
+    await c.saveToLibrary();
+    const latest = c.store.getState().libraryLink!;
+
+    c.store.getState().undoDiagram();
+    expect(c.store.getState()).toMatchObject({ note: { title: "读书笔记" }, libraryLink: latest });
+    await c.saveToLibrary();
+    expect(c.useLibraryStatus.getState().status).toBe("saved");
+    expect((await getEntry(latest.id))?.title).toBe("读书笔记");
+    expect((await listEntries()).entries).toHaveLength(1);
+  });
+
   it("invalidates a pending save by the source its note was generated from", async () => {
     const c = await boot();
     c.store.getState().loadDocument({ ...edited("B 笔记"), input: { ...document.input, text: "A 原文" }, generatedFrom: "B 原文" }, null);

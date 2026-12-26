@@ -26,7 +26,7 @@ type Props = {
   interactive: boolean;
   displayScale: number;
   onSelectSticker: (id: string | null) => void;
-  onChangeSticker: (id: string, patch: Partial<StickerItem>) => void;
+  onChangeSticker: (id: string, patch: Partial<StickerItem>, transactionKey?: string) => void;
   onRemoveSticker: (id: string) => void;
   onFitChange?: (fit: NoteFitState) => void;
 };

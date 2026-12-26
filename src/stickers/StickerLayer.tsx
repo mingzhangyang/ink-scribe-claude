@@ -14,14 +14,18 @@ type Props = {
   naturalness: number;
   seed: number;
   onSelect: (id: string | null) => void;
-  onChange: (id: string, patch: Partial<StickerItem>) => void;
+  /** 同一次拖动或连续微调使用相同的 transactionKey，合并为一步历史。 */
+  onChange: (id: string, patch: Partial<StickerItem>, transactionKey?: string) => void;
   onRemove: (id: string) => void;
 };
 
-type Gesture =
+type Gesture = { key: string } & (
   | { kind: "move"; id: string; startX: number; startY: number; originX: number; originY: number }
   | { kind: "rotate"; id: string; cx: number; cy: number; startAngle: number; originRotation: number }
-  | { kind: "scale"; id: string; cx: number; cy: number; startDist: number; originScale: number };
+  | { kind: "scale"; id: string; cx: number; cy: number; startDist: number; originScale: number }
+);
+
+let gestureCount = 0;
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
@@ -63,6 +67,7 @@ export function StickerLayer({
       const item = stickers.find((s) => s.id === selectedId);
       if (!item) return;
       const step = event.shiftKey ? 10 : 2;
+      const nudge = `sticker-nudge:${item.id}`;
       switch (event.key) {
         case "Delete":
         case "Backspace":
@@ -72,16 +77,16 @@ export function StickerLayer({
           onSelect(null);
           break;
         case "ArrowLeft":
-          onChange(item.id, { x: item.x - step });
+          onChange(item.id, { x: item.x - step }, nudge);
           break;
         case "ArrowRight":
-          onChange(item.id, { x: item.x + step });
+          onChange(item.id, { x: item.x + step }, nudge);
           break;
         case "ArrowUp":
-          onChange(item.id, { y: item.y - step });
+          onChange(item.id, { y: item.y - step }, nudge);
           break;
         case "ArrowDown":
-          onChange(item.id, { y: item.y + step });
+          onChange(item.id, { y: item.y + step }, nudge);
           break;
         default:
           return;
@@ -103,12 +108,14 @@ export function StickerLayer({
     event.preventDefault();
     onSelect(item.id);
     event.currentTarget.setPointerCapture(event.pointerId);
+    const key = `sticker-gesture:${++gestureCount}`;
     if (kind === "move") {
-      gesture.current = { kind, id: item.id, startX: event.clientX, startY: event.clientY, originX: item.x, originY: item.y };
+      gesture.current = { key, kind, id: item.id, startX: event.clientX, startY: event.clientY, originX: item.x, originY: item.y };
     } else {
       const { cx, cy } = centerOf(event.currentTarget);
       if (kind === "rotate") {
         gesture.current = {
+          key,
           kind,
           id: item.id,
           cx,
@@ -118,6 +125,7 @@ export function StickerLayer({
         };
       } else {
         gesture.current = {
+          key,
           kind,
           id: item.id,
           cx,
@@ -138,16 +146,16 @@ export function StickerLayer({
       onChange(g.id, {
         x: Math.round(clamp(g.originX + dx, -40, PAGE_WIDTH + 40)),
         y: Math.round(clamp(g.originY + dy, -40, pageHeight + 40)),
-      });
+      }, g.key);
     } else if (g.kind === "rotate") {
       const angle = Math.atan2(event.clientY - g.cy, event.clientX - g.cx);
       let rotation = g.originRotation + ((angle - g.startAngle) * 180) / Math.PI;
       if (event.shiftKey) rotation = Math.round(rotation / 15) * 15;
       rotation = ((((rotation + 180) % 360) + 360) % 360) - 180;
-      onChange(g.id, { rotation: Math.round(rotation * 10) / 10 });
+      onChange(g.id, { rotation: Math.round(rotation * 10) / 10 }, g.key);
     } else {
       const dist = Math.hypot(event.clientX - g.cx, event.clientY - g.cy);
-      onChange(g.id, { scale: Math.round(clamp((g.originScale * dist) / g.startDist, 0.3, 3) * 100) / 100 });
+      onChange(g.id, { scale: Math.round(clamp((g.originScale * dist) / g.startDist, 0.3, 3) * 100) / 100 }, g.key);
     }
   }
 

@@ -2,6 +2,7 @@
 // 由 e2e/run.mjs 启动 mock 构建的预览服务后调用；也可对已运行的服务直接执行：
 //   E2E_BASE_URL=http://127.0.0.1:4173/ node e2e/acceptance.mjs
 import { verifyCreation } from "./creation.mjs";
+import { verifyEditorSafety } from "./editor-safety.mjs";
 import { verifyMobileEditor } from "./mobile-editor.mjs";
 import { verifyDiagramEditor } from "./diagram-editor.mjs";
 import { verifyDiagramD3 } from "./diagram-primitive.mjs";
@@ -2815,6 +2816,7 @@ for (const [id, locale] of [["Q1", "zh-CN"], ["Q2", "en-US"]]) {
 }
 
 await verifyMobileEditor({ newPage, check, url: URL });
+await verifyEditorSafety({ newPage, check, url: URL });
 await verifyCreation({ newPage, check, url: URL, outputDir: SP });
 await verifyDiagramEditor({ newPage, check, url: URL, outputDir: SP });
 await verifyDiagramD3({ newPage, check, url: URL, outputDir: SP });

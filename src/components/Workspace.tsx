@@ -4,6 +4,7 @@ import { errorMessage, useT } from "../i18n/index.ts";
 import { cancelGeneration, generateLocally, generateNote } from "../state/actions.ts";
 import { useNoteStore } from "../state/store.ts";
 import { unappliedNumberLineBlocks, useNumberLineDrafts } from "../diagrams/numberLineDrafts.ts";
+import { CanvasHistoryButtons } from "./DiagramHistoryButtons.tsx";
 import { NotePage, pageHeightFor } from "./note/NotePage.tsx";
 import { NoteFitNotice, NoteFitStatus } from "./note/NoteFitStatus.tsx";
 import { ShareButton } from "./ShareButton.tsx";
@@ -32,6 +33,15 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
   const removeSticker = useNoteStore((s) => s.removeSticker);
   const setSettings = useNoteStore((s) => s.setSettings);
   const clearError = useNoteStore((s) => s.clearError);
+  // 历史的最后一步正好是“换成新生成的笔记”时，提示上一版还在；继续编辑后提示自然消失
+  const replaced = useNoteStore((s) => {
+    const last = s.diagramUndo[s.diagramUndo.length - 1];
+    return last?.work ? last : null;
+  });
+  const undo = useNoteStore((s) => s.undoDiagram);
+  const bringBackStickers = useNoteStore((s) => s.bringBackStickers);
+  const [dismissedReplacement, setDismissedReplacement] = useState<typeof replaced>(null);
+  const leftStickers = replaced && stickers.length === 0 ? replaced.stickers.length : 0;
   const hasInput = useNoteStore((s) => s.input.text.trim().length > 0);
   const t = useT();
 
@@ -141,6 +151,25 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
         </div>
       ) : null}
 
+      {replaced && replaced !== dismissedReplacement && status === "idle" ? (
+        <div className="alert replaced-notice" role="status">
+          <span>{leftStickers > 0 ? t.workspace.replacedWithoutStickers(leftStickers) : t.workspace.replaced}</span>
+          <div className="alert-actions">
+            <button type="button" className="btn btn-small btn-secondary" onClick={undo}>
+              {t.workspace.restorePrevious}
+            </button>
+            {leftStickers > 0 ? (
+              <button type="button" className="btn btn-small btn-secondary" onClick={bringBackStickers}>
+                {t.workspace.bringBackStickers}
+              </button>
+            ) : null}
+            <button type="button" className="icon-btn" onClick={() => setDismissedReplacement(replaced)} aria-label={t.workspace.dismiss}>
+              ×
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <NoteFitStatus fit={fit} />
       {fit?.status === "overflow" && fixedHeight ? (
         <div className="alert alert-warn" role="status">
@@ -168,16 +197,19 @@ export function Workspace({ pageRef, fit, onFitChange, onEditInput, onToast }: {
             </span>
           ) : null}
         </div>
-        <div className="zoom-controls" style={{ right: 8 + viewport.scrollbar }} role="group" aria-label={t.workspace.zoom}>
-          <button type="button" className="icon-btn" onClick={() => setZoom(Math.max(0.1, Math.round((scale - 0.1) * 10) / 10))} aria-label={t.workspace.zoomOut}>
-            −
-          </button>
-          <button type="button" className="zoom-value" onClick={() => setZoom(null)} title={t.workspace.fitWidth}>
-            {Math.round(scale * 100)}%
-          </button>
-          <button type="button" className="icon-btn" onClick={() => setZoom(Math.min(1.6, Math.round((scale + 0.1) * 10) / 10))} aria-label={t.workspace.zoomIn}>
-            +
-          </button>
+        <div className="canvas-controls" style={{ right: 8 + viewport.scrollbar }}>
+          <CanvasHistoryButtons />
+          <div className="zoom-controls" role="group" aria-label={t.workspace.zoom}>
+            <button type="button" className="icon-btn" onClick={() => setZoom(Math.max(0.1, Math.round((scale - 0.1) * 10) / 10))} aria-label={t.workspace.zoomOut}>
+              −
+            </button>
+            <button type="button" className="zoom-value" onClick={() => setZoom(null)} title={t.workspace.fitWidth}>
+              {Math.round(scale * 100)}%
+            </button>
+            <button type="button" className="icon-btn" onClick={() => setZoom(Math.min(1.6, Math.round((scale + 0.1) * 10) / 10))} aria-label={t.workspace.zoomIn}>
+              +
+            </button>
+          </div>
         </div>
         <div className="viewport" ref={viewportRef}>
           <div className="page-frame" style={{ width: PAGE_WIDTH * scale, height: pageHeight * scale, visibility: viewport.measured ? undefined : "hidden" }}>
