@@ -70,9 +70,12 @@ export function isNoteId(value: string): boolean {
   return /^[A-Za-z0-9_-]{22}$/.test(value);
 }
 
+export function toHex(bytes: ArrayBuffer): string {
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return toHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 }
 
 export async function findApiKey(db: D1Database, key: string): Promise<ApiKeyRecord | null> {
@@ -181,6 +184,20 @@ export async function deleteAnonymousNote(db: D1Database, id: string, tokenHash:
     .bind(id, tokenHash)
     .run();
   return (result.meta.changes ?? 0) > 0;
+}
+
+/**
+ * Drops the client hashes of anonymous publications older than the cutoff. Their idempotency records are scoped by the
+ * same hash, so they go too. The notes themselves stay online and can still be deleted with their manage token.
+ */
+export async function forgetClients(db: D1Database, before: number, now: number): Promise<void> {
+  await db.batch([
+    db.prepare(`UPDATE notes SET client_hash = NULL
+      WHERE api_key_id = '${ANONYMOUS_OWNER}' AND created_at < ? AND client_hash IS NOT NULL`).bind(before),
+    // An old pending record may just have been taken over by a retry; leave it to its lease.
+    db.prepare(`DELETE FROM idempotency_keys
+      WHERE api_key_id GLOB '${ANONYMOUS_OWNER}:*' AND created_at < ? AND lease_until <= ?`).bind(before, now),
+  ]);
 }
 
 // ---------- 分页 ----------

@@ -2,7 +2,7 @@ import type { NormalizeResult } from "../shared/doodle.ts";
 import { truncate } from "../shared/text.ts";
 import type { AiTaskConfig } from "./config.ts";
 import { AppError } from "./http.ts";
-import { buildRepairMessage } from "./prompts.ts";
+import { buildRepairMessage, TRUNCATED_NOTICE } from "./prompts.ts";
 
 /** Workers AI binding 的最小接口，便于在测试中替换。 */
 export interface AiBinding {
@@ -18,6 +18,8 @@ export type JsonTaskResult<T> = {
   warnings: string[];
   attempts: number;
   usage: Usage;
+  /** 之前的输出超出长度上限，这是要求模型压缩篇幅后重新生成的结果。 */
+  condensed?: boolean;
 };
 
 export type JsonTask<T> = {
@@ -38,6 +40,8 @@ export type JsonTask<T> = {
    * 调用方据此记账，不会因为抛错而漏记已消耗的用量。
    */
   onUsage?: (attempts: number, usage: Usage) => void;
+  /** 每次调用模型前执行，抛错则不调用（见 ai-quota.ts）。已有合法结果时返回该结果，不让请求失败。 */
+  beforeCall?: () => Promise<void>;
 };
 
 const MAX_REPAIR_ECHO_CHARS = 6_000;
@@ -151,6 +155,17 @@ export function extractModelOutput(output: unknown): { text?: string; object?: u
   return { usage };
 }
 
+/** 模型是否因达到输出长度上限而停止。没有给出停止原因的模型，按输出 token 是否用满判断。 */
+export function hitOutputLimit(output: unknown, completionTokens: number, maxOutputTokens: number): boolean {
+  if (isRecord(output)) {
+    const choice: unknown = Array.isArray(output.choices) ? output.choices[0] : undefined;
+    const reason = isRecord(choice) ? choice.finish_reason : output.finish_reason;
+    if (typeof reason === "string") return reason === "length";
+    if (isRecord(output.incomplete_details)) return output.incomplete_details.reason === "max_output_tokens";
+  }
+  return completionTokens >= maxOutputTokens;
+}
+
 /** 宽松解析模型返回的 JSON：去掉思考块与代码块标记，必要时截取第一个完整对象。 */
 export function parseJsonLoose(text: string): unknown {
   let cleaned = text
@@ -235,11 +250,19 @@ export async function runJsonTask<T>(ai: AiBinding, task: AiTaskConfig, job: Jso
   let messages = baseMessages;
   let attempts = 0;
   let lastUpstreamError: AppError | undefined;
+  let truncated = false;
+  let condensed = false;
   let fallback: JsonTaskResult<T> | undefined;
 
   while (attempts <= task.maxRetries) {
     // 只有在时间预算的前一半内才发起重试，保证整体延迟有上限
     if (attempts > 0 && Date.now() - started > task.timeoutMs / 2) break;
+    try {
+      await job.beforeCall?.();
+    } catch (error) {
+      if (fallback) return { ...fallback, attempts };
+      throw error;
+    }
     attempts++;
 
     let output: unknown;
@@ -263,20 +286,30 @@ export async function runJsonTask<T>(ai: AiBinding, task: AiTaskConfig, job: Jso
     usage.completionTokens += extracted.usage.completionTokens;
     job.onUsage?.(attempts, { ...usage });
 
+    truncated = false;
     let parsed: unknown;
     let errors: string[];
     try {
       parsed = extracted.object ?? parseJsonLoose(extracted.text ?? "");
       const result = job.normalize(parsed);
       if (result.ok) {
-        const warnings = attempts > 1 ? [...result.warnings, "模型输出经过一次修复"] : result.warnings;
+        const retried = condensed ? "首次输出超出长度上限，已压缩篇幅重新生成" : "模型输出经过一次修复";
+        const warnings = attempts > 1 ? [...result.warnings, retried] : result.warnings;
         const issues = job.check?.(result.value) ?? [];
-        if (issues.length === 0) return { value: result.value, warnings, attempts, usage };
-        fallback ??= { value: result.value, warnings: [...warnings, ...issues], attempts, usage };
+        if (issues.length === 0) return { value: result.value, warnings, attempts, usage, condensed };
+        fallback ??= { value: result.value, warnings: [...warnings, ...issues], attempts, usage, condensed };
         errors = issues;
       } else errors = result.errors;
     } catch {
       errors = ["输出不是合法的 JSON 对象"];
+      truncated = hitOutputLimit(output, extracted.usage.completionTokens, task.maxOutputTokens);
+    }
+
+    if (truncated) {
+      condensed = true;
+      // 让模型修复半截 JSON 只会再次超长；改为从原文重新生成，并要求压缩篇幅
+      messages = [baseMessages[0], { role: "user", content: `${job.user}\n\n${TRUNCATED_NOTICE}` }];
+      continue;
     }
 
     const previous = extracted.text ?? (parsed !== undefined ? JSON.stringify(parsed) : "");
@@ -289,5 +322,6 @@ export async function runJsonTask<T>(ai: AiBinding, task: AiTaskConfig, job: Jso
 
   if (fallback) return { ...fallback, attempts };
   if (lastUpstreamError) throw lastUpstreamError;
+  if (truncated) throw new AppError(502, "AI_OUTPUT_TRUNCATED", "AI 的输出超出了单次长度上限，没有生成完整。");
   throw new AppError(502, "AI_OUTPUT_INVALID", job.invalidMessage);
 }

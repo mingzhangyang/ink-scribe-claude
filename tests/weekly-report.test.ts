@@ -131,10 +131,15 @@ it("routes the deployed Monday cron into email delivery, separately from daily c
   // Named weekdays avoid Cloudflare's 1=Sunday versus Unix's 1=Monday mismatch.
   expect(crons).toEqual(["17 3 * * *", "17 13-23 * * MON"]);
   expect(crons[1]).toBe(REPORT_CRON);
-  const { env, send } = setup();
+  const { DB, env, send } = setup();
+  await DB.prepare("INSERT INTO creation_events VALUES ('e', 1, 'c', 'a', 'creation_started', 'own', 1, '{}')").run();
+  await DB.prepare("INSERT INTO idempotency_keys (api_key_id, idempotency_key, request_hash, note_id, created_at) VALUES ('anonymous:hash', 'k', 'h', 'n', 1)").run();
+  const expired = () => DB.prepare("SELECT (SELECT COUNT(*) FROM creation_events) + (SELECT COUNT(*) FROM idempotency_keys) AS n").first<{ n: number }>().then((row) => row!.n);
   vi.useFakeTimers();
   vi.setSystemTime(monday);
+  expect(await expired()).toEqual(2);
   await worker.scheduled({ cron: crons[0], scheduledTime: monday } as ScheduledController, env);
+  expect(await expired()).toEqual(0);
   expect(send).not.toHaveBeenCalled();
   await worker.scheduled({ cron: crons[1], scheduledTime: monday } as ScheduledController, env);
   expect(send).toHaveBeenCalledTimes(1);

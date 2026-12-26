@@ -32,6 +32,9 @@ export function InputPanel({ maxChars, importState, onImportFile, onClose, onSub
   const input = useNoteStore((s) => s.input);
   const status = useNoteStore((s) => s.status);
   const setInput = useNoteStore((s) => s.setInput);
+  const replaceInput = useNoteStore((s) => s.replaceInput);
+  const hasReplacedInput = useNoteStore((s) => s.replacedInput !== null);
+  const swapReplacedInput = useNoteStore((s) => s.swapReplacedInput);
   const layout = useNoteStore((s) => s.settings.layout);
   const setSettings = useNoteStore((s) => s.setSettings);
   const locale = usePreferences((s) => s.locale);
@@ -92,7 +95,7 @@ export function InputPanel({ maxChars, importState, onImportFile, onClose, onSub
             value=""
             onChange={(e) => {
               const sample = SAMPLE_TEXTS.find((s) => s.id === e.target.value);
-              if (sample) setInput({ text: sample.text, template: sample.template });
+              if (sample) replaceInput({ text: sample.text, template: sample.template });
             }}
           >
             <option value="" disabled>
@@ -149,6 +152,14 @@ export function InputPanel({ maxChars, importState, onImportFile, onClose, onSub
           <div aria-live="polite">
             {importState.kind === "done" ? <p className="hint is-ok">{importMessage()}</p> : null}
             {importState.kind === "error" ? <p className="hint is-error">{importMessage()}</p> : null}
+            {hasReplacedInput ? (
+              <p className="hint">
+                {t.input.replaced}{" "}
+                <button type="button" className="btn btn-link btn-inline" onClick={swapReplacedInput}>
+                  {t.input.swapReplaced}
+                </button>
+              </p>
+            ) : null}
           </div>
         </div>
 

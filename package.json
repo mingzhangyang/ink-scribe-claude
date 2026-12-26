@@ -5,7 +5,7 @@
   "description": "墨语笔记 · InkScribe — AI 手写笔记工作室（Cloudflare Workers + Workers AI）",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19"
   },
   "scripts": {
     "dev": "vite",

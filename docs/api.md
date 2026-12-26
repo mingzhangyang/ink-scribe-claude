@@ -39,7 +39,7 @@
 1. 检查方法、`Content-Type`、`Origin`、限流，流式读取请求体并强制字节上限；
 2. 校验枚举与长度，清理控制字符与 HTML 标签；
 3. 组装提示词与 JSON Schema，按模型调用约定（见 `MODEL_PROFILES`）调用 Workers AI，带超时；
-4. 宽松解析输出（去除思考块、代码块标记），规范化为 `NoteStructure`；不合规时把错误反馈给模型做有限次数的修复。笔记语言明显不符时同样要求修复（指定 `zh` / `en` 时按目标语言核对；`auto` 时只核对笔记与原文是否同为中日韩文字或同为其他文字，例如英文原文得到中文笔记）；修复后仍不符则返回已得到的合法笔记，并在 `meta.warnings` 中说明；
+4. 宽松解析输出（去除思考块、代码块标记），规范化为 `NoteStructure`；不合规时把错误反馈给模型做有限次数的修复。笔记语言明显不符时同样要求修复（指定 `zh` / `en` 时按目标语言核对；`auto` 时只核对笔记与原文是否同为中日韩文字或同为其他文字，例如英文原文得到中文笔记）；修复后仍不符则返回已得到的合法笔记，并在 `meta.warnings` 中说明。输出因达到长度上限而中断时不修复半截内容，而是要求模型压缩篇幅、从原文重新生成，成功后带有 `meta.condensed: true`；
 5. 返回统一格式。
 
 成功响应：
@@ -135,9 +135,10 @@
 | 409 | `IDEMPOTENCY_CONFLICT` | 同一个 `Idempotency-Key` 用于内容不同的发布请求 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 不是 `application/json` |
 | 422 | `VALIDATION_FAILED` | 发布/预检数据不符合完整契约；`error.issues` 为 `{ path, code, message }` 数组，按字段定位且不回显正文 |
-| 429 | `RATE_LIMITED` | 触发本服务限流（带 `Retry-After`） |
-| 429 | `AI_RATE_LIMITED` | Workers AI 额度或频率限制（带 `Retry-After`） |
+| 429 | `RATE_LIMITED` | 触发本服务限流，按客户端 IP 计数，IPv6 按 /64 网段（带 `Retry-After`） |
+| 429 | `AI_RATE_LIMITED` | 达到每日调用上限：全站 `AI_DAILY_LIMIT` 或当前客户端 `AI_DAILY_LIMIT_PER_CLIENT`（`Retry-After` 为距离 UTC 0 点的秒数），或 Workers AI 额度、频率限制 |
 | 502 | `AI_OUTPUT_INVALID` | 修复重试后仍无法得到合规结构 |
+| 502 | `AI_OUTPUT_TRUNCATED` | 要求压缩篇幅后，输出仍超出 `AI_MAX_OUTPUT_TOKENS`；直接重试通常无效，应调低 `detail` 或缩短原文 |
 | 502/503 | `AI_UNAVAILABLE` | 模型不可用、容量不足或上游错误 |
 | 503 | `STORAGE_UNAVAILABLE` | 未配置 D1 绑定 |
 | 504 | `AI_TIMEOUT` | 模型调用超时 |

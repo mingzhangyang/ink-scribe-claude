@@ -5,6 +5,7 @@ import { resetMemoryRateLimit } from "../worker/rate-limit.ts";
 import { handleApi } from "../worker/router.ts";
 import * as noteStore from "../worker/store.ts";
 import { claimPublish, insertNote, releasePublish } from "../worker/store.ts";
+import { runDailyCleanup } from "../worker/maintenance.ts";
 import { DEFAULT_SETTINGS } from "../shared/settings.ts";
 import { createTestD1 } from "./helpers/d1.ts";
 
@@ -620,6 +621,67 @@ describe("anonymous publishing", () => {
     expect((await call(request("POST", "/api/v1/notes", { body: publication() }))).response.status).toBe(201);
     await env.DB!.prepare("UPDATE notes SET created_at = ? WHERE api_key_id = 'anonymous'").bind(Date.now() - 86_400_001).run();
     expect((await call(anonymous("POST", "/api/v1/notes", { body: publication() }))).response.status).toBe(201);
+  });
+
+  it("counts an IPv6 /64 as one client", async () => {
+    env.ANON_PUBLISH_DAILY_LIMIT_PER_CLIENT = "1";
+    expect((await call(anonymous("POST", "/api/v1/notes", { body: publication(), ip: "2001:db8:1:2::1" }))).response.status).toBe(201);
+    expect((await call(anonymous("POST", "/api/v1/notes", { body: publication(), ip: "2001:db8:1:2:ffff::9" }))).response.status).toBe(429);
+    expect((await call(anonymous("POST", "/api/v1/notes", { body: publication(), ip: "2001:db8:1:3::1" }))).response.status).toBe(201);
+  });
+
+  it("keys the stored client hash with the secret, in notes and in idempotency records", async () => {
+    env.CLIENT_HASH_SECRET = "a deployment secret";
+    const headers = { "Idempotency-Key": "keyed" };
+    const first = await call(anonymous("POST", "/api/v1/notes", { body: publication(), headers }));
+    expect((await call(anonymous("POST", "/api/v1/notes", { body: publication(), headers }))).body!.id).toBe(first.body!.id);
+    const { client_hash } = (await env.DB!.prepare("SELECT client_hash FROM notes").first<{ client_hash: string }>())!;
+    const { api_key_id } = (await env.DB!.prepare("SELECT api_key_id FROM idempotency_keys").first<{ api_key_id: string }>())!;
+    expect(client_hash).not.toBe(sha("anonymous-client:198.51.100.7"));
+    expect(api_key_id).toBe(`anonymous:${client_hash}`);
+  });
+
+  it("forgets client hashes after 30 days while the notes stay online and deletable", async () => {
+    const day = 86_400_000;
+    const create = (key: string) => call(anonymous("POST", "/api/v1/notes", { body: publication(), headers: { "Idempotency-Key": key } }));
+    const old = await create("old");
+    const recent = await create("recent");
+    const keyed = await call(request("POST", "/api/v1/notes", { body: publication(), headers: { "Idempotency-Key": "old" } }));
+    const now = Date.now();
+    const age = async (key: string, days: number) => {
+      const record = await env.DB!.prepare("SELECT api_key_id, note_id FROM idempotency_keys WHERE idempotency_key = ? AND note_id != ?")
+        .bind(key, keyed.body!.id).first<{ api_key_id: string; note_id: string }>();
+      await env.DB!.prepare("UPDATE notes SET created_at = ? WHERE id = ?").bind(now - days * day, record!.note_id).run();
+      await env.DB!.prepare("UPDATE idempotency_keys SET created_at = ? WHERE note_id = ?").bind(now - days * day, record!.note_id).run();
+    };
+    await age("old", 31);
+    await age("recent", 29);
+    await env.DB!.prepare("UPDATE notes SET created_at = 1 WHERE id = ?").bind(keyed.body!.id).run();
+    await env.DB!.prepare("UPDATE idempotency_keys SET created_at = 1 WHERE note_id = ?").bind(keyed.body!.id).run();
+    // An expired reservation that a retry has just taken over must survive.
+    await env.DB!.prepare(`INSERT INTO idempotency_keys (api_key_id, idempotency_key, request_hash, note_id, created_at, state, owner_token, lease_until)
+      VALUES ('anonymous:retrying', 'pending', 'h', 'n', 1, 'pending', 't', ?)`).bind(now + 60_000).run();
+
+    await runDailyCleanup(env, now);
+
+    const notes = await env.DB!.prepare("SELECT id FROM notes WHERE client_hash IS NOT NULL").all<{ id: string }>();
+    expect(notes.results.map((row) => row.id)).toEqual([recent.body!.id]);
+    const records = await env.DB!.prepare("SELECT api_key_id, idempotency_key FROM idempotency_keys ORDER BY created_at, api_key_id").all<{ api_key_id: string; idempotency_key: string }>();
+    expect(records.results.map((row) => [row.api_key_id.split(":")[0], row.idempotency_key])).toEqual([["anonymous", "pending"], ["key_owner", "old"], ["anonymous", "recent"]]);
+
+    expect((await create("recent")).body!.id).toBe(recent.body!.id);
+    expect((await call(request("POST", "/api/v1/notes", { body: publication(), headers: { "Idempotency-Key": "old" } }))).body!.id).toBe(keyed.body!.id);
+    const path = `/api/v1/notes/${old.body!.id}`;
+    expect((await call(request("GET", `/api/notes/${old.body!.id}`, { key: null }))).response.status).toBe(200);
+    expect((await call(anonymous("DELETE", path, { headers: { "X-Manage-Token": old.body!.manageToken } }))).response.status).toBe(204);
+  });
+
+  it("runs the other cleanups when one fails, and still reports the failure", async () => {
+    const { body } = await call(anonymous("POST", "/api/v1/notes", { body: publication() }));
+    await env.DB!.prepare("UPDATE notes SET created_at = 1 WHERE id = ?").bind(body!.id).run();
+    await env.DB!.prepare("DROP TABLE creation_events").run();
+    await expect(runDailyCleanup(env)).rejects.toThrow(/creation_events/);
+    expect(await count("SELECT count(*) AS n FROM notes WHERE client_hash IS NOT NULL")).toBe(0);
   });
 
   it("can be turned off", async () => {

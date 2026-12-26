@@ -15,7 +15,7 @@ export type ImportState =
  * 弹窗关闭期间仍在解析的文件完成后照常写入原文。
  */
 export function useFileImport() {
-  const setInput = useNoteStore((s) => s.setInput);
+  const replaceInput = useNoteStore((s) => s.replaceInput);
   const [importState, setImportState] = useState<ImportState>({ kind: "idle" });
   // 连续导入多个文件时，只采用最后一次导入的结果（较早的大文件可能更晚解析完）
   const importGeneration = useRef(0);
@@ -29,14 +29,14 @@ export function useFileImport() {
         if (current !== importGeneration.current) return;
         const { text, ...meta } = result;
         markFileInput();
-        setInput({ text });
+        replaceInput({ text });
         setImportState({ kind: "done", name: file.name, result: meta, chars: charLength(text) });
       } catch (error) {
         if (current !== importGeneration.current) return;
         setImportState({ kind: "error", name: file.name, ...(error instanceof FileImportError ? { key: error.key } : {}) });
       }
     },
-    [setInput],
+    [replaceInput],
   );
 
   return { importState, importFile };

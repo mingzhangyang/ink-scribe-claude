@@ -36,7 +36,7 @@ export const LEGAL_CONTENT: Record<LegalLocale, Record<LegalPageId, LegalContent
       documentTitle: "隐私政策 · 墨语笔记 InkScribe",
       description: "了解内容何时留在浏览器、何时发送给 AI 或保存为在线笔记，以及如何管理和删除这些数据。",
       updatedLabel: "更新日期",
-      updatedDate: "2026-10-23",
+      updatedDate: "2026-12-26",
       tocLabel: "本页目录",
       sections: [
         {
@@ -91,8 +91,9 @@ export const LEGAL_CONTENT: Record<LegalLocale, Record<LegalPageId, LegalContent
             "AI 接口和发布接口会使用客户端 IP 信息限流。Cloudflare 的网络、安全和请求日志也可能处理 IP 地址及其他技术请求信息。",
           ],
           items: [
-            "发布笔记时，服务器随笔记保存由客户端 IP 计算出的单向哈希，用于 24 小时发布次数上限，并区分不同发布者的幂等键。数据库不保存 IP 明文，但该哈希仍可能与特定 IP 关联。同时保存发布时返回的 manageToken 的哈希，用于授权删除；manageToken 明文不保存。",
-            "提供 Idempotency-Key 时，服务器保存该键、请求内容的哈希、客户端哈希、笔记标识、处理状态和时间，以避免重试产生重复作品。请不要把敏感正文或其他秘密放进幂等键。",
+            "使用 AI 整理或 AI 插图时，服务器记录当天的调用次数，用于每日上限。记录以由客户端 IP（IPv6 只取前 64 位网段）与日期计算出的单向哈希标识，每天不同，不含原文或笔记内容；次日由每日任务删除。",
+            "发布笔记时，服务器随笔记保存由客户端 IP（IPv6 只取前 64 位网段）计算出的单向哈希，用于 24 小时发布次数上限，并区分不同发布者的幂等键。数据库不保存 IP 明文，但该哈希仍可能与特定 IP 关联；发布满 30 天后，每日任务会清除它。同时保存发布时返回的 manageToken 的哈希，用于授权删除；manageToken 明文不保存。",
+            "提供 Idempotency-Key 时，服务器保存该键、请求内容的哈希、客户端哈希、笔记标识、处理状态和时间，以避免重试产生重复作品；不使用 API 密钥发布时，这些记录满 30 天后由每日任务删除。请不要把敏感正文或其他秘密放进幂等键。",
             "这些技术与管理数据用于提供服务，不用于向你展示个性化广告。当前应用未集成第三方广告或跨站营销追踪脚本；基础设施提供商仍可能处理运行服务所需的数据。",
           ],
         },
@@ -233,7 +234,7 @@ export const LEGAL_CONTENT: Record<LegalLocale, Record<LegalPageId, LegalContent
       documentTitle: "Privacy policy · InkScribe",
       description: "Learn what stays in your browser, what is sent for AI processing or saved as a published note, and how to manage or delete that data.",
       updatedLabel: "Last updated",
-      updatedDate: "2026-10-23",
+      updatedDate: "2026-12-26",
       tocLabel: "On this page",
       sections: [
         {
@@ -288,8 +289,9 @@ export const LEGAL_CONTENT: Record<LegalLocale, Record<LegalPageId, LegalContent
             "AI and publishing endpoints use client IP information for rate limiting. Cloudflare's network, security, and request logging services may also process IP addresses and other technical request information.",
           ],
           items: [
-            "When a note is published, the server stores a one-way hash computed from the client IP address with the note. It enforces the 24-hour publishing limit and keeps different publishers' idempotency keys apart. The database does not store the plaintext IP address, but the hash may still be linked to a specific IP address. The server also stores a hash of the returned manageToken to authorize deletion; the plaintext manageToken is not stored.",
-            "If you provide an Idempotency-Key, the server stores that key, a hash of the request content, the client hash, the note identifier, processing state, and timestamps to prevent duplicate notes after retries. Do not put sensitive content or other secrets in an idempotency key.",
+            "When you use AI structuring or AI illustrations, the server counts that day's calls to enforce a daily limit. The count is identified by a one-way hash computed from the client IP address (for IPv6, only its first 64 bits) and the date, so it changes every day. It contains no source text or note content, and a daily task deletes it the next day.",
+            "When a note is published, the server stores a one-way hash computed from the client IP address (for IPv6, only its first 64 bits) with the note. It enforces the 24-hour publishing limit and keeps different publishers' idempotency keys apart. The database does not store the plaintext IP address, but the hash may still be linked to a specific IP address; a daily task removes it once the note is 30 days old. The server also stores a hash of the returned manageToken to authorize deletion; the plaintext manageToken is not stored.",
+            "If you provide an Idempotency-Key, the server stores that key, a hash of the request content, the client hash, the note identifier, processing state, and timestamps to prevent duplicate notes after retries. For notes published without an API key, a daily task deletes these records after 30 days. Do not put sensitive content or other secrets in an idempotency key.",
             "This operational and management data is used to provide the service, not to show personalized advertising. The current application has no third-party advertising or cross-site marketing tracking scripts integrated. Infrastructure providers may still process the data needed to run their services.",
           ],
         },

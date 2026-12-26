@@ -4,8 +4,8 @@ import { isOneOf, TEMPLATES } from "../../shared/options.ts";
 import { nativeEditorialNote } from "../../shared/native-editorial.ts";
 import { PUBLISH_SCHEMA_VERSION, validateEditorialPublishRequest, validatePublishRequest, type EditorialPublishRequest, type PublishRequest } from "../../shared/publishing.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../../shared/settings.ts";
+import { clientHash } from "../client.ts";
 import { AppError, jsonResponse, readJsonBody } from "../http.ts";
-import { clientKey } from "../rate-limit.ts";
 import type { RouteContext } from "../router.ts";
 import {
   ANONYMOUS_OWNER,
@@ -48,8 +48,8 @@ type Publisher =
 
 async function publisherOf(ctx: RouteContext): Promise<Publisher> {
   if (ctx.apiKey) return { kind: "key", ownerId: ctx.apiKey.id, scope: ctx.apiKey.id };
-  const clientHash = await sha256Hex(`anonymous-client:${clientKey(ctx.request)}`);
-  return { kind: "anonymous", ownerId: ANONYMOUS_OWNER, scope: `${ANONYMOUS_OWNER}:${clientHash}`, clientHash };
+  const hash = await clientHash(ctx.env, ctx.request);
+  return { kind: "anonymous", ownerId: ANONYMOUS_OWNER, scope: `${ANONYMOUS_OWNER}:${hash}`, clientHash: hash };
 }
 
 function requireApiKey(ctx: RouteContext): ApiKeyRecord {

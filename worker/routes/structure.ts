@@ -4,6 +4,7 @@ import { structureSchemaForStyle, normalizeGeneratedNote, noteLanguage, type Not
 import { DETAILS, isOneOf, LANGUAGES, STYLES, TEMPLATES, type Language } from "../../shared/options.ts";
 import { charLength, detectLanguage, normalizeStructureSource } from "../../shared/text.ts";
 import { runJsonTask, type AiBinding } from "../ai.ts";
+import { enforceDailyAiLimits } from "../ai-quota.ts";
 import { AppError, jsonResponse, readJsonBody } from "../http.ts";
 import { buildStructureMessages } from "../prompts.ts";
 import type { RouteContext } from "../router.ts";
@@ -48,7 +49,7 @@ const LANGUAGE_MISMATCH: Record<Language, string> = {
   en: "Wrong output language: every text field must be written in English.",
 };
 
-export type GeneratedNote = { note: NoteStructure; model: string; attempts: number; warnings: string[] };
+export type GeneratedNote = { note: NoteStructure; model: string; attempts: number; warnings: string[]; condensed?: boolean };
 
 /** 把原文整理为 NoteStructure（mock 模式下使用本地启发式整理器），并把用量写入请求日志。 */
 export async function generateNoteFromText(ctx: RouteContext, input: StructureRequest): Promise<GeneratedNote> {
@@ -75,6 +76,7 @@ export async function generateNoteFromText(ctx: RouteContext, input: StructureRe
     normalize: (raw) => normalizeGeneratedNote(raw, input.text, input.style),
     check: (note) => (noteLanguage(note) === expected ? [] : [LANGUAGE_MISMATCH[input.language]]),
     invalidMessage: "无法生成有效的笔记结构，请重试。",
+    beforeCall: () => enforceDailyAiLimits(env, ctx.request, config.aiDailyLimits),
     onUsage: (attempts, usage) => {
       log.attempts = attempts;
       log.promptTokens = usage.promptTokens;
@@ -82,7 +84,8 @@ export async function generateNoteFromText(ctx: RouteContext, input: StructureRe
     },
   });
   log.warnings = result.warnings.length;
-  return { note: result.value, model, attempts: result.attempts, warnings: result.warnings };
+  if (result.condensed) log.truncated = true;
+  return { note: result.value, model, attempts: result.attempts, warnings: result.warnings, condensed: result.condensed };
 }
 
 export async function handleStructure(ctx: RouteContext): Promise<Response> {
@@ -97,6 +100,7 @@ export async function handleStructure(ctx: RouteContext): Promise<Response> {
       latencyMs: Date.now() - ctx.startedAt,
       attempts: generated.attempts,
       warnings: generated.warnings,
+      ...(generated.condensed ? { condensed: true } : {}),
       ...(ctx.config.mock ? { mock: true } : {}),
     },
   };

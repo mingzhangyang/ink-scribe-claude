@@ -3,6 +3,7 @@ import type { Env } from "../worker/env.ts";
 import { STYLES } from "../shared/options.ts";
 import { LAYOUT_PRESENTATIONS } from "../shared/editorial-composition.ts";
 import { handleApi } from "../worker/router.ts";
+import { resetMemoryAiUsage } from "../worker/ai-quota.ts";
 import { resetMemoryRateLimit } from "../worker/rate-limit.ts";
 
 const SECRET_TEXT = "这是一段用户的私密原文，包含机密项目代号 AURORA。";
@@ -47,6 +48,7 @@ let logs: string[];
 
 beforeEach(() => {
   resetMemoryRateLimit();
+  resetMemoryAiUsage();
   logs = [];
   for (const level of ["log", "warn", "error"] as const) {
     vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
@@ -56,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -277,13 +280,34 @@ describe("POST /api/structure", () => {
     expect((env.AI.run as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
   });
 
+  it("condenses a note whose first output was cut off, and says so in the response and the log", async () => {
+    const outputs = [
+      { choices: [{ message: { content: JSON.stringify(goodNote).slice(0, 80) }, finish_reason: "length" }], usage: { prompt_tokens: 900, completion_tokens: 2048 } },
+      { choices: [{ message: { content: JSON.stringify(goodNote) }, finish_reason: "stop" }], usage: { prompt_tokens: 950, completion_tokens: 700 } },
+    ];
+    const env = makeEnv(async () => outputs.shift());
+    const { response, body } = await call(post("/api/structure", { text: SECRET_TEXT }), env);
+    expect(response.status).toBe(200);
+    expect(body.meta).toMatchObject({ attempts: 2, condensed: true, warnings: [expect.stringContaining("长度上限")] });
+    expect(logs.map((line) => JSON.parse(line))).toContainEqual(expect.objectContaining({ event: "api.request", truncated: true, completionTokens: 2748 }));
+    expect(logs.join("\n")).not.toContain("AURORA");
+  });
+
+  it("reports output that is cut off twice with its own code", async () => {
+    const env = makeEnv(async () => ({ choices: [{ message: { content: '{"title":"' }, finish_reason: "length" }] }));
+    const { response, body } = await call(post("/api/structure", { text: SECRET_TEXT }), env);
+    expect(response.status).toBe(502);
+    expect(body.error.code).toBe("AI_OUTPUT_TRUNCATED");
+    expect(env.AI.run).toHaveBeenCalledTimes(2);
+  });
+
   it("maps a model timeout to AI_TIMEOUT", async () => {
     const env = makeEnv(() => new Promise(() => {}), { AI_TIMEOUT_MS: "5000" });
     vi.useFakeTimers();
     const pending = call(post("/api/structure", { text: SECRET_TEXT }), env);
+    await vi.waitFor(() => expect(env.AI.run).toHaveBeenCalled());
     await vi.advanceTimersByTimeAsync(5_100);
     const { response, body } = await pending;
-    vi.useRealTimers();
     expect(response.status).toBe(504);
     expect(body.error.code).toBe("AI_TIMEOUT");
   });
@@ -396,6 +420,15 @@ describe("POST /api/structure", () => {
     const limited = await call(post("/api/structure", { text: SECRET_TEXT }), env);
     expect(limited.response.status).toBe(429);
     expect(limited.body.error.code).toBe("RATE_LIMITED");
+  });
+
+  it("does not let an IPv6 client escape the limit by rotating addresses within its /64", async () => {
+    const env = makeEnv(async () => ({ response: goodNote }), { RATE_LIMIT_PER_MINUTE: "2" });
+    const from = (ip: string) => call(post("/api/structure", { text: SECRET_TEXT }, { "CF-Connecting-IP": ip }), env);
+    const statuses: number[] = [];
+    for (let i = 1; i <= 5; i++) statuses.push((await from(`2001:db8:1:2::${i}`)).response.status);
+    expect(statuses).toEqual([200, 200, 429, 429, 429]);
+    expect((await from("2001:db8:1:3::1")).response.status).toBe(200);
   });
 
   it("uses the Rate Limiting binding when configured", async () => {

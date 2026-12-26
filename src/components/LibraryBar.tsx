@@ -32,7 +32,7 @@ export function LibraryBar() {
   const state = status === "idle" || status === "saved" ? (link ? (modified ? "modified" : "linked") : "unsaved") : status;
   const message = status === "saved" && !modified ? t.saved : t.state[state];
   return (
-    <section className="library-bar" aria-label={t.label}>
+    <section className="library-bar" data-attention={state === "error" || state === "conflict" || state === "deleted" ? "" : undefined} aria-label={t.label}>
       <span role="status" data-library-status={state}>{message}</span>
       <div className="button-row">
         {state === "conflict" ? (

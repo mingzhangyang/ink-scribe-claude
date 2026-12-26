@@ -65,7 +65,7 @@ describe("D4/D5: atomic number-line editor and non-exportable drafts", () => {
     expect(useNoteStore.getState().note?.diagrams?.[0]).toMatchObject({
       template: "number-line", params: { start: 0, end: 5, step: 10 },
     });
-    expect(useNoteStore.getState().diagramUndo).toEqual([original]);
+    expect(useNoteStore.getState().diagramUndo.map((entry) => entry.note)).toEqual([original]);
     expect(hasPending()).toBe(false);
     useNoteStore.getState().undoDiagram();
     expect(useNoteStore.getState().note).toEqual(original);
@@ -95,12 +95,13 @@ describe("D4/D5: atomic number-line editor and non-exportable drafts", () => {
     float32Note.diagrams = [{ afterSection: 0, template: "number-line",
       params: { start: 0, end: 1, step: Math.fround(0.1) } }];
     useNoteStore.getState().setResult(float32Note, null, "local");
+    const history = useNoteStore.getState().diagramUndo;
     expect(numberLineFields({ start: 0, end: 1, step: Math.fround(0.1) }).step).toBe("0.1");
     store.setField(0, "step", "0.100");
     expect(hasPending()).toBe(true);
     expect(store.apply(0)).toBe(true);
     expect(useNoteStore.getState().note).toBe(float32Note);
-    expect(useNoteStore.getState().diagramUndo).toEqual([]);
+    expect(useNoteStore.getState().diagramUndo).toBe(history);
     expect(hasPending()).toBe(false);
   });
 

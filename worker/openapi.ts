@@ -150,7 +150,7 @@ export function openApiSpec() {
           summary: "创建手写笔记并返回分享链接（无需密钥）",
           description: "visibility 只能为 unlisted（默认）；public 返回 422。",
           parameters: [
-            { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 100 }, description: "按客户端区分。相同键与请求体完成后重放原笔记（不返回 manageToken）；处理中返回 409 + Retry-After；删除后返回 410，不重新创建" },
+            { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 100 }, description: "按客户端区分。相同键与请求体完成后重放原笔记（不返回 manageToken）；处理中返回 409 + Retry-After；删除后返回 410，不重新创建。记录保留 30 天" },
             { name: "X-Manage-Token", in: "header", required: false, schema: { type: "string", pattern: "^[A-Za-z0-9._~-]{32,200}$" }, description: "可选：自己生成的删除凭据（高熵随机值）。提供后即使响应丢失也能删除；省略时由服务端生成并在 201 响应中返回" },
           ],
           requestBody: publishBody,

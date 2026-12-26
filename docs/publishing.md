@@ -144,13 +144,15 @@ curl -X POST https://notes.example.com/api/v1/notes \
 | 规则 | 说明 |
 | --- | --- |
 | 可见性 | 只能 `unlisted`；`public` 返回 `422`，`issues[].code` 为 `ANONYMOUS_UNLISTED_ONLY` |
-| 每分钟限流 | 按客户端 IP 计数，与密钥调用使用同一个 Rate Limiting 绑定（当前每分钟 12 次） |
+| 每分钟限流 | 按客户端 IP 计数（IPv6 按 /64 网段，下同），与密钥调用使用同一个 Rate Limiting 绑定（当前每分钟 12 次） |
 | 每日上限 | 24 小时滚动窗口内每个 IP `ANON_PUBLISH_DAILY_LIMIT_PER_CLIENT`（默认 20）篇、全站 `ANON_PUBLISH_DAILY_LIMIT`（默认 500）篇，超出返回 `429` 与 `Retry-After: 3600`。这是软上限，同一客户端的并发请求可能略微超出；已删除的作品不计入 |
 | 关闭 | 任一上限设为 `0`，免密钥发布与预检返回 `403 FEATURE_DISABLED` |
 | 删除 | `DELETE /api/v1/notes/:id`，请求头 `X-Manage-Token: <manageToken>`；缺少令牌返回 `401`，令牌错误或作品不存在返回 `404`。发布时也可以用同一请求头提供自己的令牌 |
 | 其他操作 | 列出、查询和修改可见性需要密钥，免密钥调用返回 `401` |
 
-免密钥作品属于保留的 `anonymous` 发布者（由迁移 `0004` 创建，它的 `key_hash` 不是 SHA-256 摘要，任何 Bearer 令牌都无法认证为它）。每篇作品保存 `client_hash`（客户端 IP 的 SHA-256）与 `manage_token_hash`，不保存 IP 或 `manageToken` 明文。
+免密钥作品属于保留的 `anonymous` 发布者（由迁移 `0004` 创建，它的 `key_hash` 不是 SHA-256 摘要，任何 Bearer 令牌都无法认证为它）。每篇作品保存 `client_hash` 与 `manage_token_hash`，不保存 IP 或 `manageToken` 明文。`client_hash` 是以 `CLIENT_HASH_SECRET` 为密钥的客户端 IP 的 HMAC-SHA256；没有设置该 Secret 时是不带密钥的 SHA-256，拿到数据库的人可以遍历 IPv4 地址还原，因此建议设置，见 [deployment.md](deployment.md#secret)。
+
+每日任务清除发布满 30 天的 `client_hash`，并删除同样满 30 天的免密钥幂等记录（其作用域含有该哈希）。作品本身继续在线，仍可用 `manageToken` 删除。
 
 幂等键按客户端区分：占用记录的作用域是 `anonymous:<client_hash>`，不同 IP 使用相同的键互不影响；换了 IP 的重试会被当作新请求。重放已完成的请求只返回原笔记，不返回也不替换 `manageToken`：IP 和请求体都不能证明调用方就是原发布者，共用出口 IP 的其他客户端也可能发出同样的重放。发布时可以在 `X-Manage-Token` 头中提供自己生成的令牌（32–200 个字母、数字或 `. _ ~ -`），这样即使响应丢失也能删除；省略时由服务端生成。
 
@@ -173,7 +175,7 @@ npm run keys -- revoke --id key_xxxxxxxxxxxx --remote
 
 同一键用于不同请求体始终返回 `409`。结构、契约版本和外观均参与请求哈希。请求体按 JSON 序列化内容比较，重试时应保留字段顺序。
 
-已知失败释放占用，Worker 意外终止后可在 120 秒租约到期时接管。旧 Worker 不能提交或释放新请求，数据库写入失败不会留下半完成的笔记。已完成键永久保留；删除作品后重放返回 `410 NOT_FOUND`，不会复活笔记。确实要创建新作品时使用新键。
+已知失败释放占用，Worker 意外终止后可在 120 秒租约到期时接管。旧 Worker 不能提交或释放新请求，数据库写入失败不会留下半完成的笔记。使用密钥发布时，已完成键永久保留；免密钥发布时保留 30 天，之后相同的键会被当作新请求。保留期内删除作品后重放返回 `410 NOT_FOUND`，不会复活笔记。确实要创建新作品时使用新键。
 
 ## 从原发布接口升级
 
