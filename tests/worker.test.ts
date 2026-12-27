@@ -3,7 +3,7 @@ import type { Env } from "../worker/env.ts";
 import { STYLES } from "../shared/options.ts";
 import { LAYOUT_PRESENTATIONS } from "../shared/editorial-composition.ts";
 import { handleApi } from "../worker/router.ts";
-import { resetMemoryAiUsage } from "../worker/ai-quota.ts";
+import { createTestD1 } from "./helpers/d1.ts";
 import { resetMemoryRateLimit } from "../worker/rate-limit.ts";
 
 const SECRET_TEXT = "这是一段用户的私密原文，包含机密项目代号 AURORA。";
@@ -21,6 +21,7 @@ type RunFn = (model: string, inputs: Record<string, unknown>, options?: unknown)
 
 function makeEnv(run: RunFn, overrides: Partial<Env> = {}): Env {
   return {
+    DB: createTestD1(),
     AI: { run: vi.fn(run) } as unknown as Ai,
     AI_MODEL: "@cf/test/model",
     AI_RESPONSE_FORMAT: "json_schema",
@@ -48,7 +49,6 @@ let logs: string[];
 
 beforeEach(() => {
   resetMemoryRateLimit();
-  resetMemoryAiUsage();
   logs = [];
   for (const level of ["log", "warn", "error"] as const) {
     vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {

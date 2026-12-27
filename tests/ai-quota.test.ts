@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetMemoryAiUsage } from "../worker/ai-quota.ts";
 import { clientHash } from "../worker/client.ts";
 import type { Env } from "../worker/env.ts";
 import { runDailyCleanup } from "../worker/maintenance.ts";
@@ -42,9 +41,10 @@ async function structure(body: unknown = { text: "一段需要整理的原文内
 
 const usage = async () => (await env.DB!.prepare("SELECT day, calls FROM ai_usage ORDER BY day").all<{ day: string; calls: number }>()).results.map((row) => ({ ...row }));
 
+const clientCalls = async () => (await env.DB!.prepare("SELECT COALESCE(SUM(calls), 0) AS n FROM ai_client_usage").first<{ n: number }>())!.n;
+
 beforeEach(() => {
   resetMemoryRateLimit();
-  resetMemoryAiUsage();
   vi.useFakeTimers({ toFake: ["Date"], now: NOON });
   client = 0;
   logs = [];
@@ -81,6 +81,7 @@ describe("site-wide daily AI limit", () => {
     const results = await Promise.all(Array.from({ length: 10 }, () => structure()));
     expect(results.filter(({ response }) => response.status === 200)).toHaveLength(3);
     expect(run).toHaveBeenCalledTimes(3);
+    expect(await clientCalls()).toBe(3);
   });
 
   it("counts repair calls, but not rejected requests or the mock mode", async () => {
@@ -135,12 +136,104 @@ describe("site-wide daily AI limit", () => {
     ["without a database, as in previews", async () => { env.DB = undefined; }],
     ["when deployed before migration 0008", async () => { await env.DB!.prepare("DROP TABLE ai_usage").run(); }],
     ["when deployed before migration 0009", async () => { await env.DB!.prepare("DROP TABLE ai_client_usage").run(); }],
-  ])("keeps AI available and counts per instance %s", async (_, arrange) => {
+  ])("blocks real model calls %s", async (_, arrange) => {
     await arrange();
-    for (let i = 0; i < 3; i++) expect((await structure()).response.status).toBe(200);
-    expect((await structure()).response.status).toBe(429);
-    vi.setSystemTime(NOON + 43_200_000);
+    const result = await structure();
+    expect(result.response.status).toBe(503);
+    expect(result.response.headers.get("Retry-After")).toBe("60");
+    expect(result.body.error).toMatchObject({ code: "AI_UNAVAILABLE", retryAfterSeconds: 60 });
+    expect(logs.some((line) => line.includes("ai.daily_limit_unavailable"))).toBe(true);
+    env.AI_MOCK = "true";
     expect((await structure()).response.status).toBe(200);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("resumes the same site budget after intermittent D1 failures", async () => {
+    const batch = vi.spyOn(env.DB!, "batch");
+    for (const status of [200, 503, 503, 200, 200, 429]) {
+      if (status === 503) batch.mockRejectedValueOnce(new Error("offline"));
+      expect((await structure()).response.status).toBe(status);
+    }
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(await usage()).toEqual([{ day: "2026-12-26", calls: 3 }]);
+    expect(await clientCalls()).toBe(3);
+  });
+
+  it("rolls back the client reservation if the site write fails", async () => {
+    await env.DB!.exec("CREATE TRIGGER fail_site BEFORE INSERT ON ai_usage BEGIN SELECT RAISE(ABORT, 'offline'); END;");
+    expect((await structure()).response.status).toBe(503);
+    expect(run).not.toHaveBeenCalled();
+    expect(await clientCalls()).toBe(0);
+    expect(await usage()).toEqual([]);
+    await env.DB!.exec("DROP TRIGGER fail_site");
+    expect((await structure()).response.status).toBe(200);
+    expect(await clientCalls()).toBe(1);
+  });
+
+  it("requires confirmation of both writes", async () => {
+    vi.spyOn(env.DB!, "batch").mockResolvedValueOnce([]);
+    expect((await structure()).response.status).toBe(503);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("never admits a request on a lost commit acknowledgement", async () => {
+    env.AI_DAILY_LIMIT = "1";
+    const db = env.DB!;
+    const commit = db.batch.bind(db);
+    vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+      await commit(statements);
+      throw new Error("reply lost");
+    });
+    expect((await structure()).response.status).toBe(503);
+    expect((await structure()).response.status).toBe(429);
+    expect(run).not.toHaveBeenCalled();
+    expect(await usage()).toEqual([{ day: "2026-12-26", calls: 1 }]);
+    expect(await clientCalls()).toBe(1);
+  });
+
+  it("never reopens exhausted quota on a failed scope lookup", async () => {
+    env.AI_DAILY_LIMIT = "1";
+    expect((await structure()).response.status).toBe(200);
+    const db = env.DB!;
+    const prepare = db.prepare.bind(db);
+    vi.spyOn(db, "prepare").mockImplementation((sql) => {
+      if (sql.startsWith("SELECT calls FROM ai_usage")) throw new Error("read failed");
+      return prepare(sql);
+    });
+    expect((await structure()).response.status).toBe(503);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks storage again before repair and preserves a usable first result", async () => {
+    run.mockImplementationOnce(async () => {
+      vi.spyOn(env.DB!, "batch").mockRejectedValueOnce(new Error("offline"));
+      return { response: ENGLISH_NOTE };
+    });
+    const kept = await structure();
+    expect(kept.response.status).toBe(200);
+    expect(kept.body.meta).toMatchObject({ attempts: 1, warnings: [expect.any(String)] });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(await clientCalls()).toBe(1);
+  });
+
+  it("blocks repair without a usable first result during an outage", async () => {
+    run.mockImplementationOnce(async () => {
+      vi.spyOn(env.DB!, "batch").mockRejectedValueOnce(new Error("offline"));
+      return { response: "not json" };
+    });
+    expect((await structure()).response.status).toBe(503);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(await clientCalls()).toBe(1);
+  });
+
+  it("fails closed for illustrations as well", async () => {
+    env.DOODLE_API_ENABLED = "true";
+    env.DB = undefined;
+    const response = await handleApi(new Request("https://ink.example/api/doodle", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ concept: "一本书" }),
+    }), env, () => {});
+    expect(response.status).toBe(503);
+    expect(run).not.toHaveBeenCalled();
   });
 });
 
@@ -205,9 +298,14 @@ describe("per-client daily AI limit", () => {
     expect((await from("203.0.113.1")).response.status).toBe(429);
   });
 
-  it("also applies per instance without a database", async () => {
-    env.DB = undefined;
-    for (const status of [200, 200, 429]) expect((await from("203.0.113.1")).response.status).toBe(status);
+  it("keeps the same client budget across an outage", async () => {
+    const ip = "203.0.113.1";
+    expect((await from(ip)).response.status).toBe(200);
+    vi.spyOn(env.DB!, "batch").mockRejectedValueOnce(new Error("offline"));
+    for (const status of [503, 200, 429]) expect((await from(ip)).response.status).toBe(status);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(await clientCalls()).toBe(2);
+    expect(await usage()).toEqual([{ day: "2026-12-26", calls: 2 }]);
     expect((await from("203.0.113.2")).response.status).toBe(200);
   });
 });

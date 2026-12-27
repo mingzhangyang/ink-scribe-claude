@@ -44,6 +44,7 @@ npm install
 npm run dev:mock
 
 # 连接真实 Workers AI（需要先 `npx wrangler login`，AI binding 始终在远端执行并计费）
+npm run db:migrate  # 本地 D1 需要 0008、0009 两张配额表
 npm run dev
 ```
 
@@ -108,7 +109,7 @@ docs/        API、部署、模型评测、字体与导出说明
 | `AI_TIMEOUT_MS` | `45000` | 单次模型调用超时 |
 | `AI_MAX_RETRIES` | `1` | 输出不合规或上游繁忙时的修复/重试次数（仅在前一半时间预算内重试） |
 | `AI_GATEWAY_ID` | 空 | 可选，经 AI Gateway 调用（默认关闭网关正文日志） |
-| `AI_DAILY_LIMIT` | `500` | 全站每天（UTC，北京时间早上 8 点起算）最多调用模型的次数，修复重试另计一次；达到后返回 `AI_RATE_LIMITED`，编辑器提供本地快速排版。`0` 停用 AI 调用 |
+| `AI_DAILY_LIMIT` | `500` | 全站每天（UTC，北京时间早上 8 点起算）最多调用模型的次数，修复重试另计一次；达到后返回 `AI_RATE_LIMITED`，编辑器提供本地快速排版。`0` 停用 AI 调用。无法确认 D1 配额时暂停真实调用，返回 `503 AI_UNAVAILABLE` |
 | `AI_DAILY_LIMIT_PER_CLIENT` | `50` | 其中每个客户端 IP（IPv6 按 /64 网段）每天最多调用模型的次数，共用出口 IP 的用户合并计算。`0` 停用 AI 调用；不需要单独限制时设为不小于 `AI_DAILY_LIMIT` 的值 |
 | `MAX_INPUT_CHARS` | `12000` | 原文最大字数 |
 | `MAX_BODY_BYTES` | `81920` | 请求体字节上限（流式读取时强制执行）；实际取值不低于 `MAX_INPUT_CHARS × 6 + 8KB`，保证转义为 `\uXXXX` 的中文 JSON 也能完整发送 |
