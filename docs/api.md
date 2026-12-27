@@ -139,7 +139,7 @@
 | 429 | `AI_RATE_LIMITED` | 达到每日调用上限：全站 `AI_DAILY_LIMIT` 或当前客户端 `AI_DAILY_LIMIT_PER_CLIENT`（`Retry-After` 为距离 UTC 0 点的秒数），或 Workers AI 额度、频率限制 |
 | 502 | `AI_OUTPUT_INVALID` | 修复重试后仍无法得到合规结构 |
 | 502 | `AI_OUTPUT_TRUNCATED` | 要求压缩篇幅后，输出仍超出 `AI_MAX_OUTPUT_TOKENS`；直接重试通常无效，应调低 `detail` 或缩短原文 |
-| 502/503 | `AI_UNAVAILABLE` | 模型不可用、容量不足或上游错误 |
+| 502/503 | `AI_UNAVAILABLE` | 模型不可用、容量不足或上游错误。每日额度无法确认时暂停新的模型调用（503，`Retry-After: 60`），已有可用结果时保留 |
 | 503 | `STORAGE_UNAVAILABLE` | 未配置 D1 绑定 |
 | 504 | `AI_TIMEOUT` | 模型调用超时 |
 | 500 | `INTERNAL_ERROR` | 未预期的错误 |

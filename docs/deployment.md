@@ -32,7 +32,7 @@ agent 发布必须提供 `schemaVersion: 1` 与完整 `note`，不接受原文 `
 
 ### AI 每日上限与客户端哈希清理
 
-`0008_ai_usage.sql` 添加 `ai_usage` 表，记录每个 UTC 日的全站模型调用次数。`0009_ai_client_usage.sql` 添加 `ai_client_usage` 表，记录当天每个客户端的调用次数；客户端以含日期的 IP 哈希标识，不同日期之间、与发布记录之间都无法关联，每日任务删除之前日期的记录。两张表都不含请求或内容信息。只新增表，旧 Worker 不受影响。若新 Worker 先于迁移上线，AI 整理照常可用，但每日上限暂时按单个 Worker 实例计数。
+`0008_ai_usage.sql` 添加 `ai_usage` 表，记录每个 UTC 日的全站模型调用次数。`0009_ai_client_usage.sql` 添加 `ai_client_usage` 表，记录当天每个客户端的调用次数；客户端以含日期的 IP 哈希标识，不同日期之间、与发布记录之间都无法关联，每日任务删除之前日期的记录。两张表都不含请求或内容信息。只新增表，旧 Worker 不受影响。真实模型调用需要先应用两项迁移。未绑定 D1、缺表或无法确认预留时，暂停新的模型调用并返回 `503 AI_UNAVAILABLE`（若已有可用结果则保留）。两表在同一批事务中预留次数。提交后响应丢失可能占用一次未使用的额度，不自动退款。
 
 这一版起 IPv6 客户端按 /64 网段识别，客户端的哈希改用 `CLIENT_HASH_SECRET` 计算（见下文 [Secret](#secret)）。哈希的算法、密钥改变后，旧哈希不再匹配：受影响客户端的 24 小时发布次数重新计算（全站上限不受影响）；改变前发出、改变后重试的免密钥发布会被当作新请求。每日任务清除发布满 30 天的哈希，包括之前写入的不带密钥的哈希。
 
@@ -83,7 +83,7 @@ openssl rand -base64 32 | npx wrangler secret put CLIENT_HASH_SECRET
 - **Build command** 设为 `npm run build`。`wrangler.jsonc` 中的 `assets` 没有 `directory`，完整的部署配置由 `vite build` 生成到 `dist/ink_scribe/wrangler.json`；跳过构建直接运行 wrangler 会报 `The assets property … is missing the required directory property`。
 - 生产分支的 **Deploy command** 设为 `npm run db:migrate:remote && npx wrangler deploy`。合并到生产分支会直接部署，先应用 D1 迁移，新 Worker 上线时表结构才已就绪；迁移失败时不会部署。构建使用的 API Token 需要 D1 编辑权限，wrangler 在非交互环境中自动确认迁移。迁移执行到新 Worker 上线之间旧 Worker 仍在运行，因此迁移要保持向后兼容（如只加带默认值的列）。
 - 其他分支的部署命令保持默认 `npx wrangler preview`（Worker Previews）。
-- 预览使用 `wrangler.jsonc` 中的 `previews` 块：变量与生产一致但 `PUBLIC_BASE_URL` 为空，限流使用独立的命名空间，**不绑定 D1**，因此预览不会读写生产的笔记与 API 密钥（图库为空，发布接口返回 503），AI 每日上限也只能按单个实例计数。修改顶层 `vars` 时要同步修改 `previews.vars`。
+- 预览使用 `wrangler.jsonc` 中的 `previews` 块：`PUBLIC_BASE_URL` 为空，`AI_MOCK=true`，限流使用独立的命名空间，**不绑定 D1**，因此预览不会读写生产的笔记与 API 密钥（图库为空，发布接口返回 503），整理使用本地模拟，不调用付费模型。修改顶层 `vars` 时要同步修改 `previews.vars`。
 
 ### 自定义域名
 
@@ -139,7 +139,7 @@ GROUP BY model
 | 频繁 `AI_OUTPUT_INVALID` | 该模型对 JSON Schema 遵循较差：换用 `json_object` 或更强的模型，参考评测结果 |
 | 频繁 `AI_OUTPUT_TRUNCATED`，或 `api.request` 日志中常见 `truncated: true` | 模型输出超出 `AI_MAX_OUTPUT_TOKENS`：调高该值（会增加单次成本），或换用更能控制篇幅的模型 |
 | `AI_RATE_LIMITED` | Workers Logs 中有 `ai.daily_limit_reached`：`scope` 为 `site` 时达到 `AI_DAILY_LIMIT`，为 `client` 时该客户端达到 `AI_DAILY_LIMIT_PER_CLIENT`；UTC 0 点恢复，也可以调高后重新部署。没有该日志：Workers AI 免费额度用尽或触发平台限流 |
-| 日志中有 `ai.daily_limit_fallback` | 无法写入 D1 的 `ai_usage` 或 `ai_client_usage` 表（迁移 `0008`、`0009` 未应用或 D1 故障），每日上限暂时按单个实例计数 |
+| 日志中有 `ai.daily_limit_unavailable` | `missing_db` 请检查绑定，`reservation` 请检查迁移 `0008`、`0009` 和 D1 可用性。确认恢复后继续使用原有计数 |
 | 发布或预检返回 `422 VALIDATION_FAILED` | 检查 `error.issues` 的字段路径；必须提供 `schemaVersion: 1` 与完整 `note`，移除原文 `text`，不能依赖服务补齐或截断正文 |
 | 发布成功但固定尺寸无法导出 | 数据契约通过不代表页面能容纳全文；等待字体完成后检查排版提示，缩短内容、选择长图或使用默认 `appearance.overflow: "expand"` |
 | 导出图片中文字体缺失 | 字体分片下载失败或被浏览器扩展拦截；导出前会等待 `document.fonts` 加载完成 |

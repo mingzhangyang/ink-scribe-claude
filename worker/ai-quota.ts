@@ -10,48 +10,38 @@ type Scope = keyof DailyAiLimits;
 
 const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
-/** D1 不可用时的单实例计数，只能提供有限保护（与 rate-limit.ts 的内存限流相同）。 */
-let memoryUsage = { day: "", site: 0, clients: new Map<string, number>() };
-
-/** 占用一次调用；已达上限时返回是哪一项上限。 */
-function takeFromMemory(day: string, client: string, limits: DailyAiLimits): Scope | null {
-  if (memoryUsage.day !== day) memoryUsage = { day, site: 0, clients: new Map() };
-  const calls = memoryUsage.clients.get(client) ?? 0;
-  if (memoryUsage.site >= limits.site) return "site";
-  if (calls >= limits.client) return "client";
-  memoryUsage.site++;
-  memoryUsage.clients.set(client, calls + 1);
-  return null;
-}
-
 /**
- * 每条语句同时完成判断与计数，并发请求不会超出上限；达到上限时不更新任何行。
- * 先计客户端：超出个人上限的请求不占用全站次数。全站已满时不再为新客户端写入记录。
+ * 两个计数在同一个 D1 事务中预留。第一条同时检查两种上限。
+ * 第二条必须紧跟第一条，用 SQLite changes() 跳过未获客户端额度的请求。
  */
 async function takeFromDatabase(db: D1Database, day: string, client: string, limits: DailyAiLimits): Promise<Scope | null> {
-  const own = await db.prepare(`INSERT INTO ai_client_usage (day, client_hash, calls)
-      SELECT ?, ?, 1 WHERE COALESCE((SELECT calls FROM ai_usage WHERE day = ?), 0) < ?
-    ON CONFLICT(day, client_hash) DO UPDATE SET calls = calls + 1 WHERE calls < ?`)
-    .bind(day, client, day, limits.site, limits.client).run();
-  if (own.meta.changes === 1) {
-    const site = await db.prepare(`INSERT INTO ai_usage (day, calls) VALUES (?, 1)
-      ON CONFLICT(day) DO UPDATE SET calls = calls + 1 WHERE calls < ?`).bind(day, limits.site).run();
-    return site.meta.changes === 1 ? null : "site";
-  }
+  const [own, site] = await db.batch([
+    db.prepare(`INSERT INTO ai_client_usage (day, client_hash, calls)
+        SELECT ?, ?, 1 WHERE COALESCE((SELECT calls FROM ai_usage WHERE day = ?), 0) < ?
+      ON CONFLICT(day, client_hash) DO UPDATE SET calls = calls + 1 WHERE calls < ?`)
+      .bind(day, client, day, limits.site, limits.client),
+    db.prepare(`INSERT INTO ai_usage (day, calls)
+        SELECT ?, 1 WHERE changes() = 1
+      ON CONFLICT(day) DO UPDATE SET calls = calls + 1 WHERE calls < ?`).bind(day, limits.site),
+  ]);
+  if (!own?.success || !site?.success) throw new Error("Quota reservation failed");
+  if (own.meta.changes === 1 && site.meta.changes === 1) return null;
+  if (own.meta.changes !== 0 || site.meta.changes !== 0) throw new Error("Inconsistent quota reservation");
+
+  // 仅用于说明是哪一项用完，查询失败也不能放行。
   const used = await db.prepare("SELECT calls FROM ai_usage WHERE day = ?").bind(day).first<{ calls: number }>();
   return (used?.calls ?? 0) >= limits.site ? "site" : "client";
 }
 
 async function takeCall(env: Env, request: Request, day: string, limits: DailyAiLimits): Promise<Scope | null> {
-  // 哈希包含日期：不同日期的记录之间、与发布记录之间都无法互相关联
-  const client = await clientHash(env, request, `ai-client:${day}`);
-  if (!env.DB) return takeFromMemory(day, client, limits);
   try {
+    if (!env.DB) throw new Error("Missing quota database");
+    const client = await clientHash(env, request, `ai-client:${day}`);
     return await takeFromDatabase(env.DB, day, client, limits);
   } catch {
-    // 存储故障或迁移 0008、0009 尚未应用时，AI 整理继续可用
-    logEvent("ai.daily_limit_fallback", {});
-    return takeFromMemory(day, client, limits);
+    // 可能已经提交但未收到响应。禁止重试扣减、退款或改用独立计数。
+    logEvent("ai.daily_limit_unavailable", { reason: env.DB ? "reservation" : "missing_db" });
+    throw new AppError(503, "AI_UNAVAILABLE", "暂时无法确认 AI 调用额度，请稍后重试。", { retryAfterSeconds: 60 });
   }
 }
 
@@ -76,9 +66,4 @@ export async function enforceDailyAiLimits(env: Env, request: Request, limits: D
 /** 客户端计数只在当天有用，删除之前日期的记录。 */
 export async function pruneAiClients(db: D1Database, now: number): Promise<void> {
   await db.prepare("DELETE FROM ai_client_usage WHERE day < ?").bind(utcDay(now)).run();
-}
-
-/** 仅供测试使用。 */
-export function resetMemoryAiUsage(): void {
-  memoryUsage = { day: "", site: 0, clients: new Map() };
 }
