@@ -140,7 +140,7 @@ function inspectNoteLayout(el, expected = []) {
   const title = await page.locator(".note-title").first().innerText();
   check("A1", "首屏渲染示例笔记且无脚本错误", title.includes("深度工作") && page.errors.length === 0, page.errors.join("; "));
   const csp = (await page.request.get(URL)).headers()["content-security-policy"] ?? "";
-  check("A2", "静态资源带 CSP 响应头", csp.includes("script-src 'self'"));
+  check("A2", "静态资源带 CSP 响应头", csp.includes("script-src 'self' https://static.cloudflareinsights.com;"));
   await context.close();
 }
 
